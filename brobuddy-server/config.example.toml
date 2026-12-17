@@ -1,0 +1,34 @@
+# BroBuddy Communication Server Configuration
+# Copy this file to ~/.brobuddy/server_config.toml or set environment variables
+
+[server]
+# 127.0.0.1 only. Other devices (iPhone over LAN/Tailscale) need Remote access turned on
+# in Settings; the server then binds every interface and accepts paired device tokens only.
+host = "127.0.0.1"
+port = 20129
+# Leave auth_token unset: the server creates a random token in ~/.brobuddy/server_token (0600)
+# once and never overwrites it. A known default or a token under 24 characters stops startup.
+# auth_token = ""
+# Extra exact browser origins allowed besides http://127.0.0.1:<port> and http://localhost:<port>.
+cors_origins = []
+# Number of dropped frames before logging a performance warning
+max_queue_depth = 2
+
+[screen]
+# Screen streaming target frame rate (10 to 30 FPS)
+fps = 20
+# Display scaling factor (0.5 = half resolution, ideal for Retina displays over Wi-Fi)
+scale = 0.5
+# JPEG compression quality (30 - 90)
+quality = 70
+# Image format: "jpeg" or "webp"
+format = "jpeg"
+# Include mouse cursor in screen capture
+capture_cursor = true
+
+[agent]
+# Enable Google Text-to-Speech voice responses over /ws/agent
+voice_enabled = true
+tts_language = "en"
+# Timeout in seconds for waiting for security approval from iOS app
+approval_timeout_seconds = 120

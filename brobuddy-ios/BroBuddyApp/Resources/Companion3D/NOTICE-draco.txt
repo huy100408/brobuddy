@@ -1,0 +1,4 @@
+Draco 3D Data Compression (draco_decoder.wasm, draco_wasm_wrapper.js)
+Copyright 2016 The Draco Authors. Licensed under the Apache License, Version 2.0
+(see LICENSE-draco.txt). Source: https://github.com/google/draco
+These files are copied unchanged from three.js (three/examples/jsm/libs/draco/gltf).

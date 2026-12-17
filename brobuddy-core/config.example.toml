@@ -1,0 +1,49 @@
+# BroBuddy Core Configuration File
+
+[provider]
+# Keyless local model (Ollama). For LM Studio use http://127.0.0.1:1234/v1.
+# Use the ID of a model installed on this computer. Save any API keys in Settings only.
+base_url = "http://127.0.0.1:11434/v1"
+model = "llama3.2"
+# Request format: "openai" or "anthropic"
+format = "openai"
+timeout_seconds = 180
+
+[security]
+# Audit log path
+audit_log_path = "~/Library/Application Support/BroBuddy/core/audit.jsonl"
+# Timeout waiting for mobile or CLI human approval in seconds
+approval_timeout_seconds = 120
+# Strict mode: pauses on any unknown shell command or system script
+strict_mode = true
+# Auto-approve safe read-only operations
+auto_approve_reads = true
+# Require masked out-of-band input for passwords and secrets
+enforce_masked_secrets = true
+
+[vision]
+# Target frames per second for local vision analysis
+fps = 2.0
+# Vision downscale max dimension (pixels) for LLM multimodal calls
+max_dimension = 1280
+# Quality of encoded JPEG (1-100)
+jpeg_quality = 80
+# Capture cursor in screenshots
+capture_cursor = true
+
+[voice]
+# Wake word detection
+wake_word_enabled = true
+wake_words = ["hey brobuddy", "brobuddy"]
+# TTS voice language (e.g. "en", "en-us", "en-uk")
+language = "en"
+# Spoken replies (Kokoro for English, VieNeu-TTS for Vietnamese, system voice fallback)
+google_tts_enabled = true
+# Audio playback speed multiplier (1.0 = normal)
+speed = 1.0
+
+[server]
+# Port where brobuddy-server WebSocket gateway runs (Phase 3)
+server_ws_url = "ws://127.0.0.1:20129/ws/agent"
+# Client authentication token
+server_token = ""

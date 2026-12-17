@@ -1,0 +1,11 @@
+{"type": "system", "subtype": "init", "cwd": "/sandbox", "session_id": "s1", "tools": [], "mcp_servers": [], "model": "claude-haiku-5-5", "permissionMode": "dontAsk", "apiKeySource": "none", "claude_code_version": "2.1.335"}
+{"type": "stream_event", "event": {"type": "message_start", "message": {"model": "claude-haiku-5-5", "id": "msg_011Chz3S9skki6DdeMBBKHVe", "type": "message", "role": "assistant", "content": [], "container": null, "stop_reason": null, "stop_sequence": null, "stop_details": null, "diagnostics": null, "context_management": null}}, "session_id": "s1"}
+{"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}, "session_id": "s1"}
+{"type": "stream_event", "event": {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}, "session_id": "s1"}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "Unavailable"}}, "session_id": "s1"}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "."}}, "session_id": "s1"}
+{"type": "assistant", "message": {"model": "claude-haiku-5-5", "id": "msg_011Chz3S9skki6DdeMBBKHVe", "type": "message", "role": "assistant", "content": [{"type": "text", "text": "Unavailable."}], "container": null, "stop_reason": null, "stop_sequence": null, "stop_details": null, "diagnostics": null, "context_management": null}, "session_id": "s1"}
+{"type": "stream_event", "event": {"type": "content_block_stop", "index": 1}, "session_id": "s1"}
+{"type": "stream_event", "event": {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null, "stop_details": null, "container": null}, "context_management": {"applied_edits": []}}, "session_id": "s1"}
+{"type": "stream_event", "event": {"type": "message_stop"}, "session_id": "s1"}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Unavailable.", "stop_reason": "end_turn", "session_id": "7ac93e2e-0cfe-44c3-97e9-210dfe65a813", "num_turns": 1}

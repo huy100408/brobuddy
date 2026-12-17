@@ -1,0 +1,28 @@
+BroBuddy for Windows
+====================
+
+What this installs
+------------------
+BroBuddy, your friendly desktop buddy for Windows. The installer downloads the
+latest BroBuddy package from https://huy100408.github.io/jarvis-install, installs
+Python 3.12 if it is missing, and adds BroBuddy to your Start Menu and Desktop.
+
+Requirements
+------------
+- 64-bit Windows 10 or newer
+- Internet connection for installation and any online providers you choose
+
+First run
+---------
+1. Open BroBuddy from the Start Menu.
+2. Open Settings > Intelligence. Enter the local URL and installed model ID
+   for Ollama or LM Studio, or enter your provider's HTTPS URL and API key.
+3. Test the connection, save the settings and type a request.
+
+Your keys stay in Windows Credential Manager. Pairing a phone is optional.
+
+Uninstall
+---------
+Settings > Apps > BroBuddy > Uninstall, or type "brobuddy uninstall" in
+PowerShell. This removes the app, its logs, shortcuts, settings
+and saved keys (you can choose to keep settings). Python stays installed.

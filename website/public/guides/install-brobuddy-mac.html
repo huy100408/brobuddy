@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to install BroBuddy on a Mac (Apple silicon)</title>
+<meta name="description" content="Step-by-step guide to installing BroBuddy on an Apple silicon Mac with macOS 13.3 or later: download the DMG or use one Terminal command, grant Screen Recording and Accessibility, then choose your AI.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://huy100408.github.io/jarvis-install/guides/install-brobuddy-mac.html">
+<link rel="alternate" hreflang="en" href="https://huy100408.github.io/jarvis-install/guides/install-brobuddy-mac.html">
+<link rel="alternate" hreflang="vi" href="https://huy100408.github.io/jarvis-install/vi/huong-dan-cai-dat.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BroBuddy">
+<meta property="og:title" content="How to install BroBuddy on a Mac">
+<meta property="og:description" content="Install BroBuddy on an Apple silicon Mac in a few minutes.">
+<meta property="og:image" content="https://huy100408.github.io/jarvis-install/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": "How to install BroBuddy on a Mac",
+  "supply": [{"@type": "HowToSupply", "name": "Apple silicon Mac with macOS 13.3 or later"}],
+  "step": [
+    {"@type": "HowToStep", "name": "Check your Mac", "text": "Run uname -m in Terminal. It must print arm64. macOS must be 13.3 or later."},
+    {"@type": "HowToStep", "name": "Install", "text": "Open BroBuddy.dmg and drag BroBuddy to Applications, or run curl -fsSL https://huy100408.github.io/jarvis-install/install.sh | bash in Terminal."},
+    {"@type": "HowToStep", "name": "Grant permissions", "text": "Turn on Screen Recording and Accessibility for BroBuddy in System Settings, Privacy & Security."},
+    {"@type": "HowToStep", "name": "Choose your AI", "text": "Open BroBuddy and pick Claude Code, Codex, Ollama, LM Studio or your own API key in Settings."}
+  ]
+}
+</script>
+<meta name="theme-color" content="#F4F9FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1221" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/boot.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/brand/icon-96.png" width="34" height="34" alt="">BroBuddy</a>
+    <nav class="nav-links" aria-label="Guides">
+      <a href="install-brobuddy-windows.html">Windows guide</a>
+      <a href="../terms.html">Terms &amp; Privacy</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <a href="install-brobuddy-mac.html" aria-current="page" aria-label="English">EN</a>
+      <a href="../vi/huong-dan-cai-dat.html" hreflang="vi" aria-label="Tiếng Việt">VI</a>
+    </div>
+    <a class="btn sm" href="../#download">Download</a>
+  </div>
+</header>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+
+<main id="main" class="doc">
+  <div class="wrap">
+    <p class="eyebrow">Guide · Mac</p>
+    <img class="doc-art" src="../assets/brand/typing.png" width="173" height="168" alt="">
+    <h1>How to install BroBuddy on a Mac</h1>
+    <p class="lead">BroBuddy sees your screen and works your Mac with the mouse, keyboard and shell, and it asks before anything risky. Installing takes a few minutes. BroBuddy is free and open source, has no accounts, and runs on your own AI.</p>
+
+    <h2>1. Check that your Mac is supported</h2>
+    <p>BroBuddy needs <strong>macOS 13.3 or later</strong> and an <strong>Apple silicon</strong> (M-series) chip. Intel Macs are not supported, and the installer stops if it finds one. Open Terminal and run:</p>
+    <div class="cmd" data-copy><code>uname -m</code></div>
+    <p>If it prints <code>arm64</code>, you are set.</p>
+
+    <h2>2. Install BroBuddy</h2>
+    <h3>Option A: the DMG</h3>
+    <ol>
+      <li>Download <a href="../downloads/BroBuddy.dmg" download>BroBuddy.dmg</a>.</li>
+      <li>Open it and drag BroBuddy into Applications.</li>
+      <li>Open BroBuddy from Applications or Launchpad.</li>
+    </ol>
+    <h3>Option B: one Terminal command</h3>
+    <p>Paste this into Terminal. It installs BroBuddy, starts its background services and opens the app:</p>
+    <div class="cmd" data-copy><code>curl -fsSL https://huy100408.github.io/jarvis-install/install.sh | bash</code></div>
+    <p>If Python 3.12 is missing, the installer adds it with Homebrew. If you do not have Homebrew, install it first from <a href="https://brew.sh" rel="noopener">brew.sh</a>. The installer checks the release signature and its SHA-256 before it installs anything.</p>
+    <p>To check a DMG you downloaded yourself, run the command below and compare the result with <code>dmg_sha256</code> in <a href="../latest-mac.json">latest-mac.json</a>:</p>
+    <div class="cmd" data-copy><code>shasum -a 256 ~/Downloads/BroBuddy.dmg</code></div>
+
+    <h2>3. Grant Screen Recording and Accessibility</h2>
+    <p>BroBuddy needs to see the screen and to control the mouse and keyboard. When macOS asks, open <strong>System Settings, Privacy &amp; Security</strong> and turn BroBuddy on under both:</p>
+    <ul>
+      <li><strong>Screen Recording</strong></li>
+      <li><strong>Accessibility</strong></li>
+    </ul>
+    <p>You can jump straight to each panel from Terminal:</p>
+    <div class="cmd" data-copy><code>open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"</code></div>
+    <div class="cmd" data-copy><code>open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"</code></div>
+
+    <h2>4. Choose your AI and give it a task</h2>
+    <ol>
+      <li>Choose your AI in Settings. BroBuddy has no accounts: it runs on the AI you already use. Pick <strong>Claude Code</strong> or <strong>Codex</strong> (their official command-line tools, with your own subscription), <strong>Ollama</strong> or <strong>LM Studio</strong> (models on your computer), or paste your own API key for an OpenAI-compatible or Anthropic-compatible service.</li>
+      <li>Type or talk. For example: “Open Safari and find today's weather.”</li>
+      <li>BroBuddy reads the screen, takes one step, checks the result, then continues.</li>
+    </ol>
+    <div class="note"><p>Passwords, payments, keychain access and destructive commands always pause BroBuddy and wait for your approval.</p></div>
+
+    <h2>Optional: your iPhone as a companion</h2>
+    <p>The iPhone and iPad app (iOS 16.4 or later, <a href="https://apps.apple.com/app/id6844074715" rel="noopener">on the App Store</a>) can chat in the cloud on its own, or pair with your Mac to show its screen live, talk and approve requests. To pair, your phone and Mac need to be on the same network or on Tailscale; pair them with the 6-digit code or QR code that BroBuddy shows on the Mac.</p>
+
+    <h2>Update or uninstall</h2>
+    <div class="cmd" data-copy><code>brobuddy update</code></div>
+    <div class="cmd" data-copy><code>brobuddy uninstall</code></div>
+    <p>The uninstaller lists everything first and asks before removing anything. Add <code>--keep-data</code> to keep your settings. Without the <code>brobuddy</code> command:</p>
+    <div class="cmd" data-copy><code>curl -fsSL https://huy100408.github.io/jarvis-install/uninstall.sh | bash</code></div>
+
+    <div class="cta">
+      <a class="btn" href="../downloads/BroBuddy.dmg" download>Download for Mac</a>
+      <a class="btn ghost" href="install-brobuddy-windows.html">Installing on Windows?</a>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="../">Home</a>
+      <a href="install-brobuddy-windows.html">Windows guide</a>
+      <a href="../vi/huong-dan-cai-dat.html" hreflang="vi">Hướng dẫn cài đặt</a>
+      <a href="../terms.html">Terms &amp; Privacy</a>
+      <a href="https://github.com/huy100408/brobuddy/issues">Feedback</a>
+    </nav>
+    <span>© 2026 Brian Nguyen</span>
+  </div>
+</footer>
+<script src="../assets/site.js" defer></script>
+<script src="../assets/terms-gate.js" defer></script>
+<script src="../assets/downloads.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BroBuddy pack v1",
+  "$defs": {
+    "locator": {
+      "type": "object",
+      "properties": {
+        "bundle_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?:[.][A-Za-z0-9_-]+)+$"
+        },
+        "window": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^AX[A-Za-z0-9_]+$"
+        },
+        "subrole": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^AX[A-Za-z0-9_]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "identifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^AX[A-Za-z0-9_]+$"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "role",
+              "index"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 48
+        },
+        "secure": {
+          "const": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "bundle_id",
+        "role"
+      ]
+    },
+    "macro": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]*$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1024
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[a-z][a-z0-9_-]*$"
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "prompt"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 200
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "minItems": 1,
+          "maxItems": 200
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "parameters",
+        "steps"
+      ]
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "press",
+            "menu_pick",
+            "scroll",
+            "key_chord",
+            "set_value",
+            "open_url",
+            "open_file",
+            "activate"
+          ]
+        },
+        "timestamp": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000.0
+        },
+        "locator": {
+          "$ref": "#/$defs/locator"
+        },
+        "expect": {
+          "type": "object",
+          "properties": {
+            "element_exists": {
+              "const": true
+            },
+            "window_contains": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "additionalProperties": false,
+          "required": []
+        },
+        "risk": {
+          "enum": [
+            "SAFE",
+            "DANGEROUS",
+            "CRITICAL"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[a-z0-9]+$"
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "command",
+              "control",
+              "option",
+              "shift"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^\\{\\{(?:secret:)?[a-z][a-z0-9_-]{0,63}\\}\\}$"
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "timestamp",
+        "risk",
+        "expect"
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "pattern": "^[0-9][a-zA-Z0-9._-]*$"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "description": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 1024
+    },
+    "homepage": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^https://[^\\s]+$"
+    },
+    "macros": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/macro"
+      },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "prompts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]*$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "text"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 16
+    },
+    "theme": {
+      "type": "object",
+      "properties": {
+        "accessories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_-]*$"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "colors": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 9,
+            "pattern": "^#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?$"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "accessories",
+        "colors"
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "name",
+    "id",
+    "version",
+    "author",
+    "description",
+    "homepage",
+    "macros",
+    "prompts",
+    "theme",
+    "sha256"
+  ]
+}

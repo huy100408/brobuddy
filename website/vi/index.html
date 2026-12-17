@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="vi" data-bilingual data-lang-default="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google-site-verification" content="0eaT-yYGF56r9P5nDzxKtPU4tmOkKDHQwNYFPlMa94U">
+<title data-en="BroBuddy — Your Cute Local-First AI Desktop Companion" data-vi="BroBuddy — Trợ lý AI dễ thương, chạy ngay trên máy tính của bạn">BroBuddy — Trợ lý AI dễ thương, chạy ngay trên máy tính của bạn</title>
+<meta name="description" data-attr="content" data-en="BroBuddy is a free, open-source AI companion for macOS and Windows. It sees your screen and works with mouse, keyboard and shell, runs on your own AI, and anything risky waits for your approval, on the desktop or from your iPhone." data-vi="BroBuddy là trợ lý AI miễn phí, mã nguồn mở, chạy ngay trên máy Mac và Windows. BroBuddy nhìn màn hình, thao tác bằng chuột, bàn phím và dòng lệnh, dùng AI của riêng bạn, và mọi việc rủi ro đều chờ bạn duyệt trên máy tính hoặc từ iPhone." content="BroBuddy là trợ lý AI miễn phí, mã nguồn mở, chạy ngay trên máy Mac và Windows. BroBuddy nhìn màn hình, thao tác bằng chuột, bàn phím và dòng lệnh, dùng AI của riêng bạn, và mọi việc rủi ro đều chờ bạn duyệt trên máy tính hoặc từ iPhone.">
+<meta name="author" content="Brian Nguyen">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://huy100408.github.io/jarvis-install/vi/">
+<link rel="alternate" hreflang="en" href="https://huy100408.github.io/jarvis-install/">
+<link rel="alternate" hreflang="vi" href="https://huy100408.github.io/jarvis-install/vi/">
+<link rel="alternate" hreflang="x-default" href="https://huy100408.github.io/jarvis-install/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BroBuddy">
+<meta property="og:locale" content="vi_VN">
+<meta property="og:url" content="https://huy100408.github.io/jarvis-install/vi/">
+<meta property="og:title" data-attr="content" data-en="BroBuddy — Your Cute Local-First AI Desktop Companion" data-vi="BroBuddy — Trợ lý AI dễ thương, chạy ngay trên máy tính của bạn" content="BroBuddy — Trợ lý AI dễ thương, chạy ngay trên máy tính của bạn">
+<meta property="og:description" data-attr="content" data-en="It sees your screen and works your Mac or PC. Anything risky waits for your yes, on the desktop or from your iPhone." data-vi="Nhìn màn hình và thao tác trên máy Mac hoặc PC của bạn. Việc gì rủi ro cũng chờ bạn đồng ý, trên máy tính hoặc từ iPhone." content="Nhìn màn hình và thao tác trên máy Mac hoặc PC của bạn. Việc gì rủi ro cũng chờ bạn đồng ý, trên máy tính hoặc từ iPhone.">
+<meta property="og:image" content="https://huy100408.github.io/jarvis-install/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BroBuddy mascot: a small character, half beige and half white, wearing navy headphones.">
+<meta property="og:image:type" content="image/png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://huy100408.github.io/jarvis-install/assets/og.png">
+<meta name="theme-color" content="#CBE4FF">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="BroBuddy">
+<link rel="preload" href="/assets/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/src/style.css">
+<script src="/assets/boot.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "BroBuddy",
+  "url": "https://huy100408.github.io/jarvis-install/",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS 13.3 or later (Apple silicon), Windows 10 (64-bit), Windows 11",
+  "inLanguage": ["en", "vi"],
+  "description": "A free, open-source AI desktop companion that sees the screen and acts with mouse, keyboard and shell behind a human approval gate, on your own AI, with an iPhone companion app.",
+  "author": {"@type": "Person", "name": "Brian Nguyen"},
+  "isAccessibleForFree": true,
+  "license": "https://opensource.org/license/mit",
+  "sameAs": ["https://github.com/huy100408/brobuddy"],
+  "image": "https://huy100408.github.io/jarvis-install/assets/og.png",
+  "downloadUrl": "https://huy100408.github.io/jarvis-install/downloads/BroBuddy.dmg"
+}
+</script>
+</head>
+<body id="top">
+<a class="skip" href="#download"><span lang="en">Skip to downloads</span><span lang="vi">Chuyển tới phần tải về</span></a>
+<canvas id="stage" aria-hidden="true"></canvas>
+<noscript><img class="poster" src="/assets/poster.jpg" width="1600" height="1000" alt="" loading="lazy"><img class="poster poster-tall" src="/assets/poster-tall.jpg" width="800" height="1600" alt="" loading="lazy"></noscript>
+
+<svg class="sr" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="bb" viewBox="0 0 64 64">
+    <path d="M32 44h-8a8.5 8.5 0 0 0 0 17h8z" fill="#fff"/><path d="M32 44h8a8.5 8.5 0 0 1 0 17h-8z" fill="#E6D5B7"/>
+    <path d="M32 6C18 6 9 15 9 26.5S18 47 32 47z" fill="#E6D5B7"/><path d="M32 6c14 0 23 9 23 20.5S46 47 32 47z" fill="#fff"/>
+    <path d="M10 25a22 20 0 0 1 44 0" fill="none" stroke="#1F2A44" stroke-width="4.5" stroke-linecap="round"/>
+    <rect x="3.5" y="19" width="9" height="16" rx="4.5" fill="#1F2A44"/><rect x="51.5" y="19" width="9" height="16" rx="4.5" fill="#1F2A44"/>
+    <ellipse cx="17.5" cy="35" rx="4" ry="2.4" fill="#EC7E7C" opacity=".75"/><ellipse cx="46.5" cy="35" rx="4" ry="2.4" fill="#EC7E7C" opacity=".75"/>
+    <circle cx="23" cy="29" r="3.3" fill="#080C14"/><circle cx="41" cy="29" r="3.3" fill="#080C14"/><circle cx="22" cy="27.8" r="1.1" fill="#fff"/><circle cx="40" cy="27.8" r="1.1" fill="#fff"/>
+    <path d="M28.5 35.5q3.5 3 7 0" fill="none" stroke="#4A2F2A" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+<header class="top">
+  <a class="mark" href="#top">BroBuddy</a>
+  <button type="button" class="notch" aria-pressed="false" data-attr="aria-label" data-en="Peekaboo: BroBuddy peeks out from under the notch" data-vi="Ú òa: BroBuddy ló ra dưới tai thỏ" aria-label="Peekaboo: BroBuddy peeks out from under the notch">
+    <svg class="notch-bb" viewBox="0 0 64 64" aria-hidden="true"><use href="#bb"/></svg>
+    <span class="notch-tip" aria-hidden="true"><span lang="en">Peekaboo!</span><span lang="vi">Ú òa!</span></span>
+  </button>
+  <div class="tools">
+    <button type="button" class="snd" aria-pressed="false" data-attr="aria-label" data-en="Sound effects" data-vi="Hiệu ứng âm thanh" aria-label="Sound effects">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path class="snd-on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="snd-off" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <div class="lang" role="group" data-attr="aria-label" data-en="Language" data-vi="Ngôn ngữ" aria-label="Language">
+      <a href="../" data-set-lang="en" hreflang="en" aria-label="English">EN</a>
+      <a href="./" data-set-lang="vi" hreflang="vi" aria-label="Tiếng Việt">VI</a>
+    </div>
+  </div>
+</header>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+
+<nav class="rail" data-attr="aria-label" data-en="Story" data-vi="Câu chuyện" aria-label="Story">
+  <a href="#act-hero"><span lang="en">Hello</span><span lang="vi">Xin chào</span></a>
+  <a href="#act-find"><span lang="en">Find it</span><span lang="vi">Tìm nút</span></a>
+  <a href="#act-draw"><span lang="en">Draw</span><span lang="vi">Vẽ chỉ dẫn</span></a>
+  <a href="#act-ask"><span lang="en">Ask first</span><span lang="vi">Hỏi trước</span></a>
+  <a href="#act-iphone"><span lang="en">iPhone</span><span lang="vi">iPhone</span></a>
+  <a href="#act-shield"><span lang="en">Firewall</span><span lang="vi">Tường lửa</span></a>
+  <a href="#act-learn"><span lang="en">Macros</span><span lang="vi">Macro</span></a>
+  <a href="#act-sandbox"><span lang="en">Play</span><span lang="vi">Chơi</span></a>
+  <a href="#act-download"><span lang="en">Download</span><span lang="vi">Tải về</span></a>
+  <a href="#act-credits"><span lang="en">Thanks</span><span lang="vi">Lời cảm ơn</span></a>
+  <i class="rail-on" aria-hidden="true"></i>
+</nav>
+
+<main id="main">
+  <section class="act" id="act-hero">
+    <div class="say at-bl">
+      <h1><span class="sr">BroBuddy. </span><span lang="en">Asks before it acts.</span><span lang="vi">Luôn hỏi trước khi làm.</span></h1>
+      <p class="cap" lang="en">A free, open-source AI companion for Mac and Windows. It sees your screen and acts only after you approve. Vietnamese and English voices, and it runs on your own AI.</p>
+      <p class="cap" lang="vi">Trợ lý AI miễn phí, mã nguồn mở, chạy ngay trên máy Mac và Windows. BroBuddy nhìn màn hình và chỉ thao tác sau khi bạn duyệt. Giọng đọc tiếng Việt và tiếng Anh, chạy bằng AI của riêng bạn.</p>
+      <button type="button" class="chip hear" id="hear" data-attr="title" data-en="A short greeting, spoken by your browser's built-in voice" data-vi="Một lời chào ngắn, đọc bằng giọng có sẵn của trình duyệt" title="A short greeting, spoken by your browser's built-in voice"><i aria-hidden="true"></i><span lang="en">Hear BroBuddy</span><span lang="vi">Nghe BroBuddy nói</span></button>
+    </div>
+  </section>
+
+  <section class="act" id="act-find">
+    <div class="say at-tl rich">
+      <h2><span lang="en">Ask where. BroBuddy flies there.</span><span lang="vi">Hỏi ở đâu, BroBuddy bay tới đó.</span></h2>
+      <button type="button" class="bubble" id="repeat-question"><span id="ask-q"></span><i class="caret" aria-hidden="true"></i></button>
+      <p class="try"><span lang="en">Try asking</span><span lang="vi">Thử hỏi</span></p>
+      <div class="asks" role="group" data-attr="aria-label" data-en="Questions to try" data-vi="Câu hỏi để thử" aria-label="Questions to try">
+        <button type="button" data-ask="export" aria-pressed="true"><span lang="en">Where's the Export button?</span><span lang="vi">Nút Xuất ở đâu?</span></button>
+        <button type="button" data-ask="dark" aria-pressed="false"><span lang="en">How do I turn on Dark Mode?</span><span lang="vi">Bật Chế độ tối ở đâu?</span></button>
+        <button type="button" data-ask="size" aria-pressed="false"><span lang="en">Where do I change the font size?</span><span lang="vi">Đổi cỡ chữ ở đâu?</span></button>
+      </div>
+      <p class="cap" lang="en"><span class="soon">Coming in the next release</span> <span class="gl">Pick a question, or click any control in the window. </span>BroBuddy flies to it and circles it with a little pen. It never clicks for you unless you say yes.</p>
+      <p class="cap" lang="vi"><span class="soon">Có trong bản cập nhật tới</span> <span class="gl">Chọn một câu hỏi hoặc bấm vào bất kỳ nút nào trong cửa sổ. </span>BroBuddy bay tới và khoanh tròn bằng cây bút nhỏ, không bao giờ bấm thay khi bạn chưa đồng ý.</p>
+    </div>
+    <p class="tag" id="found"><span lang="en">Found it. Want me to click it? I'll ask first.</span><span lang="vi">Tìm thấy rồi. Bạn có muốn BroBuddy bấm giúp không? BroBuddy luôn hỏi trước.</span> <b><span lang="en">Ask-first</span><span lang="vi">Hỏi trước</span></b></p>
+  </section>
+
+  <section class="act" id="act-draw">
+    <div class="say at-tl">
+      <h2><span lang="en">Draws the steps on your screen.</span><span lang="vi">Vẽ từng bước ngay trên màn hình.</span></h2>
+      <p class="cap" lang="en"><span class="soon">Coming in the next release</span> Screen-drawing guidance: a lasso and numbered pins on your real screen.</p>
+      <p class="cap" lang="vi"><span class="soon">Có trong bản cập nhật tới</span> Vẽ chỉ dẫn lên màn hình: khoanh vùng và ghim số ngay trên màn hình thật.</p>
+    </div>
+  </section>
+
+  <section class="act" id="act-ask">
+    <div class="say at-bl">
+      <h2><span lang="en">Nothing runs without your yes.</span><span lang="vi">Chưa có bạn đồng ý, chưa có gì chạy.</span></h2>
+      <p class="cap" lang="en">Anything risky waits for your approval, on the desktop or from your iPhone. Try this card. It is a demo: nothing on your computer changes.</p>
+      <p class="cap" lang="vi">Việc gì rủi ro cũng chờ bạn duyệt, trên máy tính hoặc từ iPhone. Hãy thử tấm thẻ này. Đây là bản minh họa: máy của bạn không thay đổi gì.</p>
+    </div>
+    <div class="card3d" id="approval" data-state="ask" role="group" data-attr="aria-label" data-en="Approval request (demo)" data-vi="Yêu cầu duyệt (minh họa)" aria-label="Approval request (demo)">
+      <p class="card-k"><span lang="en">Approval needed</span><span lang="vi">Cần bạn duyệt</span><i>demo</i></p>
+      <p class="card-t"><span lang="en">Click “Export” in Poster?</span><span lang="vi">Bấm “Xuất” trong Poster?</span></p>
+      <p class="card-d"><span lang="en">One click. Nothing happens until you answer.</span><span lang="vi">Một lần bấm. Chưa có gì xảy ra khi bạn chưa trả lời.</span></p>
+      <div class="card-b">
+        <button type="button" data-answer="denied"><span lang="en">Deny</span><span lang="vi">Từ chối</span></button>
+        <button type="button" data-answer="approved" class="yes"><span lang="en">Approve</span><span lang="vi">Duyệt</span></button>
+      </div>
+      <p class="card-o ok"><span lang="en">Approved. BroBuddy clicks Export, once.</span><span lang="vi">Đã duyệt. BroBuddy bấm Xuất, đúng một lần.</span></p>
+      <p class="card-o no"><span lang="en">Denied. Nothing was touched.</span><span lang="vi">Đã từ chối. Không có gì bị thay đổi.</span></p>
+      <button type="button" class="card-r" data-answer="ask"><span lang="en">Ask again</span><span lang="vi">Hỏi lại</span></button>
+    </div>
+  </section>
+
+  <section class="act" id="act-iphone">
+    <div class="say at-bl">
+      <h2><span lang="en">Your password stays yours.</span><span lang="vi">Mật khẩu chỉ bạn biết.</span></h2>
+      <p class="cap" lang="en">Secure Input: type it on your iPhone and it goes straight into the Mac. The AI never sees it. Chat in the cloud, or pair with your laptop for its live screen, voice and approvals.</p>
+      <p class="cap" lang="vi">Secure Input: gõ trên iPhone, mật khẩu đi thẳng vào máy Mac. AI không bao giờ nhìn thấy. Trò chuyện trên đám mây, hoặc ghép đôi với laptop để xem màn hình trực tiếp, nói chuyện và duyệt việc.</p>
+      <a class="chip" href="https://apps.apple.com/app/id6844074715" rel="noopener"><span lang="en">Get it on the App Store</span><span lang="vi">Tải trên App Store</span></a>
+    </div>
+    <p class="tag" id="tag-secure"><span lang="en">Straight to the Mac. The AI is blindfolded.</span><span lang="vi">Đi thẳng vào máy Mac. AI đã bịt mắt.</span></p>
+  </section>
+
+  <section class="act" id="act-shield">
+    <div class="say at-tl">
+      <h2><span lang="en">Injections stop here.</span><span lang="vi">Lệnh cài cắm dừng tại đây.</span></h2>
+      <p class="cap" lang="en"><span class="soon">Coming in the next release</span> Prompt-injection firewall: instructions hidden in web pages and files never reach your keys. The counter is a demo animation.</p>
+      <p class="cap" lang="vi"><span class="soon">Có trong bản cập nhật tới</span> Tường lửa chống lệnh cài cắm (prompt injection): chỉ dẫn bị cài trong trang web và tệp không chạm được tới khóa của bạn. Bộ đếm là hoạt ảnh minh họa.</p>
+    </div>
+  </section>
+
+  <section class="act" id="act-learn">
+    <div class="say at-tl rich">
+      <h2><span lang="en">Watch once. Replay anytime.</span><span lang="vi">Xem một lần. Làm lại bất cứ lúc nào.</span></h2>
+      <p class="cap" lang="en"><span class="soon">Coming in the next release</span> Watch-and-Learn macros: BroBuddy watches you do a task, saves the steps, and replays them when you ask.</p>
+      <p class="cap" lang="vi"><span class="soon">Có trong bản cập nhật tới</span> Macro Xem-và-Học: BroBuddy quan sát bạn thao tác, lưu lại từng bước và làm lại khi bạn yêu cầu.</p>
+    </div>
+    <p class="tag" id="tag-macro" data-state="watch">
+      <span class="st-watch"><i class="rec" aria-hidden="true"></i><span lang="en">Watching · 3 steps</span><span lang="vi">Đang quan sát · 3 bước</span></span>
+      <span class="st-replay"><span lang="en">Replaying your 3 steps</span><span lang="vi">Đang làm lại 3 bước</span></span>
+      <span class="st-saved"><span lang="en">Macro saved · 3 steps</span><span lang="vi">Đã lưu macro · 3 bước</span></span>
+    </p>
+  </section>
+
+  <section class="act" id="act-sandbox">
+    <div class="say at-play">
+      <h2><span lang="en">Play with BroBuddy.</span><span lang="vi">Chơi cùng BroBuddy.</span></h2>
+      <p class="cap" lang="en">Pick a pose, or paint in 3D. Click BroBuddy for a hop.</p>
+      <p class="cap" lang="vi">Chọn một tư thế hoặc vẽ trong không gian 3D. Bấm vào BroBuddy để xem cú nhảy.</p>
+      <div class="poses" role="group" data-attr="aria-label" data-en="Poses" data-vi="Tư thế" aria-label="Poses">
+        <button type="button" data-pose="wave" aria-pressed="true"><span lang="en">Wave</span><span lang="vi">Vẫy chào</span></button>
+        <button type="button" data-pose="draw" aria-pressed="false"><span lang="en">Draw</span><span lang="vi">Vẽ</span></button>
+        <button type="button" data-pose="glasses" aria-pressed="false"><span lang="en">Glasses</span><span lang="vi">Đeo kính</span></button>
+        <button type="button" data-pose="headphones" aria-pressed="false"><span lang="en">Headphones</span><span lang="vi">Nghe nhạc</span></button>
+        <button type="button" data-pose="shield" aria-pressed="false"><span lang="en">Shield</span><span lang="vi">Lá chắn</span></button>
+        <button type="button" data-pose="sleep" aria-pressed="false"><span lang="en">Sleep</span><span lang="vi">Ngủ</span></button>
+        <button type="button" data-hop><span lang="en">Hop</span><span lang="vi">Nhảy</span></button>
+        <button type="button" data-paint aria-pressed="false"><span lang="en">Paint in 3D</span><span lang="vi">Vẽ 3D</span></button>
+      </div>
+      <div class="packs">
+        <p class="cap" lang="en"><span class="soon">Coming in the next release</span> Skill packs (.buddy files): one command adds a whole set. Try one on:</p>
+        <p class="cap" lang="vi"><span class="soon">Có trong bản cập nhật tới</span> Gói kỹ năng (tệp .buddy): một lệnh là thêm cả bộ. Thử khoác lên xem:</p>
+        <div class="poses pack-row" role="group" data-attr="aria-label" data-en="Packs" data-vi="Gói kỹ năng" aria-label="Packs">
+          <button type="button" data-pack="student" data-repo="vn-student" aria-pressed="false"><span lang="en">VN Student</span><span lang="vi">Học sinh Việt Nam</span></button>
+          <button type="button" data-pack="vex" data-repo="vex-robotics" aria-pressed="false">VEX Robotics</button>
+          <button type="button" data-pack="dev" data-repo="full-stack-dev" aria-pressed="false">Full-Stack Dev</button>
+        </div>
+        <span class="cmd" data-copy id="pack-cmd" hidden><code>brobuddy add github:huy100408/vn-student</code></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="oss" id="open-source" aria-labelledby="oss-h">
+    <div class="oss-in">
+      <p class="oss-k"><span lang="en">Open source</span><span lang="vi">Mã nguồn mở</span></p>
+      <h2 id="oss-h"><span lang="en">Free, open, and yours.</span><span lang="vi">Miễn phí, mã nguồn mở, của bạn.</span></h2>
+      <p class="oss-lead" lang="en">BroBuddy is MIT licensed. Read the code, change it, or build it yourself.</p>
+      <p class="oss-lead" lang="vi">BroBuddy phát hành theo giấy phép MIT. Bạn có thể đọc, sửa hoặc tự biên dịch mã nguồn.</p>
+      <ul class="oss-cards">
+        <li>
+          <h3><span lang="en">Runs on your own AI</span><span lang="vi">Chạy bằng AI của bạn</span></h3>
+          <p lang="en">Claude Code, Codex, Ollama, LM Studio, or your own API key. Use the model you already have.</p>
+          <p lang="vi">Claude Code, Codex, Ollama, LM Studio, hoặc khóa API của riêng bạn. Dùng mô hình bạn đã có.</p>
+        </li>
+        <li>
+          <h3><span lang="en">Stays on your computer</span><span lang="vi">Dữ liệu ở lại trên máy bạn</span></h3>
+          <p lang="en">Nothing leaves your computer except the AI you choose. No account, no cloud, no tracking.</p>
+          <p lang="vi">Không dữ liệu nào rời khỏi máy tính, trừ AI do bạn chọn. Không cần tài khoản, không dùng đám mây, không theo dõi.</p>
+        </li>
+        <li>
+          <h3><span lang="en">Made to be read</span><span lang="vi">Mã nguồn minh bạch</span></h3>
+          <p lang="en">Approvals, the firewall and the code behind them are all public, so you can check what BroBuddy really does.</p>
+          <p lang="vi">Phần duyệt việc, tường lửa và mã nguồn phía sau đều công khai, để bạn tự kiểm tra BroBuddy thật sự làm gì.</p>
+        </li>
+      </ul>
+      <div class="oss-src">
+        <p class="fin-k"><span lang="en">Build from source</span><span lang="vi">Tự biên dịch</span></p>
+        <span class="cmd" data-copy><code>git clone https://github.com/huy100408/brobuddy.git</code></span>
+        <p class="oss-note" lang="en">You need Xcode with Swift 6, Python 3.12 and Node. The steps for macOS are in the README.</p>
+        <p class="oss-note" lang="vi">Cần Xcode (Swift 6), Python 3.12 và Node. Các bước cho macOS nằm trong README.</p>
+      </div>
+      <p class="oss-go">
+        <a class="chip" href="https://github.com/huy100408/brobuddy"><span lang="en">View on GitHub</span><span lang="vi">Xem trên GitHub</span></a>
+        <a class="chip" href="https://github.com/huy100408/brobuddy#build-from-source"><span lang="en">Build from source</span><span lang="vi">Hướng dẫn biên dịch</span></a>
+      </p>
+    </div>
+  </section>
+
+  <section class="act" id="act-download">
+    <div class="say at-fin">
+      <svg class="fin-art" viewBox="0 0 160 170" aria-hidden="true"><path d="M60 98h40l-6-20H66z" fill="#CFE8FF"/><circle cx="80" cy="42" r="34" fill="#fff" stroke="#1F85FF" stroke-width="4"/><path d="M74 22h12v18h10L80 58 64 40h10z" fill="#1F85FF"/><rect x="63" y="62" width="34" height="6" rx="3" fill="#1F85FF"/><rect x="34" y="100" width="92" height="62" rx="10" fill="#1F85FF"/><rect x="40" y="100" width="80" height="8" rx="4" fill="#0B3C9E"/><rect x="74" y="104" width="12" height="58" fill="#fff"/></svg>
+      <h2><span lang="en">Download BroBuddy</span><span lang="vi">Tải BroBuddy</span></h2>
+      <div class="fin">
+        <p class="cap" lang="en">Free and open source for Mac and Windows. It runs on your own AI, and nothing leaves your computer except the AI you choose.</p>
+        <p class="cap" lang="vi">Miễn phí và mã nguồn mở cho Mac và Windows. Chạy bằng AI của riêng bạn, và không có gì rời khỏi máy tính ngoài AI bạn chọn.</p>
+        <p class="fin-meta"><span data-dl-box hidden><span lang="en">Latest version</span><span lang="vi">Phiên bản mới nhất</span> <b data-dl-version></b></span></p>
+        <div class="fin-get" role="group" data-attr="aria-label" data-en="Downloads" data-vi="Tải về" aria-label="Downloads">
+          <a class="fin-btn os-mac" href="../downloads/BroBuddy.dmg" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
+            <span><b><span lang="en">Download for Mac</span><span lang="vi">Tải cho Mac</span></b><small>macOS 13.3+ · Apple silicon · .dmg</small></span>
+          </a>
+          <a class="fin-btn os-win" href="../downloads/BroBuddy-Setup.exe" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l8-1.2v7.2H3zM13 4l8-1.2v8.7h-8zM3 13h8v7.2l-8-1.2zM13 13h8v8.7L13 20.5z"/></svg>
+            <span><b><span lang="en">Download for Windows</span><span lang="vi">Tải cho Windows</span></b><small>Windows 10/11 · <span class="nw">64-bit</span> · .exe</small></span>
+          </a>
+          <a class="fin-btn os-ios" href="https://apps.apple.com/app/id6844074715" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+            <span><b><span lang="en">BroBuddy for iPhone</span><span lang="vi">BroBuddy cho iPhone</span></b><small><span lang="en">App Store · iPhone and iPad</span><span lang="vi">App Store · iPhone và iPad</span></small></span>
+          </a>
+        </div>
+        <div class="fin-cli">
+          <p class="fin-k os-mac"><span lang="en">Or install from Terminal</span><span lang="vi">Hoặc cài bằng Terminal</span></p>
+          <span class="cmd os-mac" data-copy><code>curl -fsSL https://huy100408.github.io/jarvis-install/install.sh | bash</code></span>
+          <span class="sha os-mac" data-copy data-dl-shabox="mac" hidden><abbr>SHA-256</abbr> <code data-dl-sha="mac"></code></span>
+          <p class="fin-k os-win"><span lang="en">Or install from PowerShell</span><span lang="vi">Hoặc cài bằng PowerShell</span></p>
+          <span class="cmd os-win" data-copy><code>irm https://huy100408.github.io/jarvis-install/install.ps1 | iex</code></span>
+          <span class="sha os-win" data-copy data-dl-shabox="windows" hidden><abbr>SHA-256</abbr> <code data-dl-sha="windows"></code></span>
+        </div>
+        <p class="fin-links"><a lang="en" href="../guides/install-brobuddy-mac.html">Mac guide</a><a lang="en" href="../guides/install-brobuddy-windows.html">Windows guide</a><a lang="vi" href="../vi/huong-dan-cai-dat.html#mac">Hướng dẫn cho Mac</a><a lang="vi" href="../vi/huong-dan-cai-dat.html#windows">Hướng dẫn cho Windows</a><a href="https://github.com/huy100408/brobuddy"><span lang="en">Source on GitHub</span><span lang="vi">Mã nguồn trên GitHub</span></a><a href="../terms.html"><span lang="en">Terms &amp; Privacy</span><span lang="vi">Điều khoản &amp; Quyền riêng tư</span></a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="act" id="act-credits">
+    <div class="say at-cred">
+      <svg class="cred-bb" viewBox="0 0 64 64" aria-hidden="true"><use href="#bb"/></svg>
+      <p class="cred-k"><span lang="en">Thanks for scrolling all the way down</span><span lang="vi">Cảm ơn bạn đã xem đến cuối</span></p>
+      <h2 class="cred"><span lang="en">Built by <span class="nw">Brian Nguyen,</span> <span class="nw">a 14‑year‑old student</span></span><span lang="vi">Xây dựng bởi <span class="nw">Brian Nguyễn,</span> <span class="nw">học sinh 14 tuổi</span></span></h2>
+      <svg class="sig" viewBox="0 0 320 34" aria-hidden="true"><path pathLength="1" d="M4 22c18-14 30-16 34-8s-8 14-6 6 22-16 40-12 10 12 22 8 24-14 46-12 30 10 52 6 50-10 70-8 30 6 50 2"/></svg>
+      <p class="cap" lang="en">BroBuddy says bye for now. See you on your desktop!</p>
+      <p class="cap" lang="vi">BroBuddy chào tạm biệt. Hẹn gặp bạn trên máy tính nhé!</p>
+      <a class="chip" href="#top"><span lang="en">Back to the top</span><span lang="vi">Về đầu trang</span></a>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p><span lang="en">Built by Brian Nguyen, a&nbsp;14‑year‑old student</span><span lang="vi">Xây dựng bởi Brian Nguyễn, học sinh 14 tuổi</span> · © 2026 Brian Nguyen · MIT</p>
+    <nav data-attr="aria-label" data-en="Footer" data-vi="Chân trang" aria-label="Footer">
+      <a href="../terms.html"><span lang="en">Terms &amp; Privacy</span><span lang="vi">Điều khoản &amp; Quyền riêng tư</span></a>
+      <a href="https://github.com/huy100408/brobuddy/issues"><span lang="en">Feedback</span><span lang="vi">Góp ý</span></a>
+      <a href="#open-source"><span lang="en">Open source</span><span lang="vi">Mã nguồn mở</span></a>
+      <a href="https://github.com/huy100408/brobuddy">GitHub</a>
+    </nav>
+  </footer>
+</main>
+
+<div id="blocked" aria-hidden="true"><span lang="en">Blocked injections</span><span lang="vi">Lệnh cài cắm đã chặn</span><b>00</b><i>demo</i></div>
+
+<aside class="dock" id="download" data-attr="aria-label" data-en="Download BroBuddy" data-vi="Tải BroBuddy" aria-label="Download BroBuddy">
+  <div class="dock-demo" id="dock-demo">
+    <p class="bubble"><span id="md-q"></span><i class="caret" aria-hidden="true"></i></p>
+    <svg class="md" viewBox="0 0 362 180" role="img" data-attr="aria-label" data-en="Mini demo: BroBuddy flies to the control you ask for and circles it" data-vi="Bản demo nhỏ: BroBuddy bay tới nút bạn hỏi và khoanh tròn nút đó" aria-label="Mini demo: BroBuddy flies to the control you ask for and circles it">
+      <rect x="1" y="1" width="318" height="178" rx="14" fill="#fff" stroke="#B4C4DF"/>
+      <path d="M1 36h318" stroke="#DCE5F3"/><circle cx="16" cy="18" r="4" fill="#F0453A"/><circle cx="29" cy="18" r="4" fill="#F5A800"/><circle cx="42" cy="18" r="4" fill="#1FB43A"/>
+      <rect x="182" y="8" width="56" height="20" rx="10" fill="none" stroke="#B4C4DF"/><text x="210" y="22" text-anchor="middle" data-en="Share" data-vi="Chia sẻ">Share</text>
+      <rect x="246" y="8" width="62" height="20" rx="10" fill="none" stroke="#B4C4DF"/><text x="277" y="22" text-anchor="middle" data-en="Export" data-vi="Xuất">Export</text>
+      <rect x="10" y="46" width="44" height="124" rx="8" fill="#EEF4FD"/><rect x="16" y="54" width="32" height="22" rx="4" fill="#CFE3FF"/><rect x="16" y="82" width="32" height="22" rx="4" fill="#FFE3C2"/><rect x="16" y="110" width="32" height="22" rx="4" fill="#D4F1E3"/>
+      <rect x="74" y="48" width="96" height="120" rx="6" fill="#F4F8FE" stroke="#DCE5F3"/><rect x="82" y="56" width="80" height="50" rx="4" fill="#1F85FF"/><circle cx="140" cy="76" r="10" fill="#FFD166"/><rect x="82" y="116" width="60" height="7" rx="3.5" fill="#0B1221"/><rect x="82" y="130" width="80" height="4" rx="2" fill="#C9D4E6"/><rect x="82" y="140" width="80" height="4" rx="2" fill="#C9D4E6"/>
+      <text x="196" y="58" data-en="Font size" data-vi="Cỡ chữ">Font size</text><rect x="196" y="64" width="110" height="22" rx="7" fill="none" stroke="#B4C4DF"/><text x="204" y="79" class="mono">24 pt</text>
+      <text x="196" y="113" data-en="Dark Mode" data-vi="Chế độ tối">Dark Mode</text><rect x="272" y="100" width="34" height="18" rx="9" fill="#C3CEE2"/><circle cx="281" cy="109" r="7" fill="#fff"/>
+      <rect x="196" y="140" width="110" height="5" rx="2.5" fill="#C3CEE2"/><rect x="196" y="140" width="80" height="5" rx="2.5" fill="#1F85FF"/><circle cx="276" cy="142.5" r="6" fill="#fff" stroke="#1F85FF" stroke-width="2"/>
+      <path class="md-ink" pathLength="1" d="M0 0"/>
+      <g class="md-pin"><circle r="8.5" fill="#1F85FF" stroke="#fff" stroke-width="2"/><text y="3.6" text-anchor="middle">1</text></g>
+      <g class="md-bb"><path d="M-12 -16l-13 -8" stroke="#1F2A44" stroke-width="3.2" stroke-linecap="round"/><circle cx="-26" cy="-24.6" r="2" fill="#1F85FF"/><use href="#bb" x="-20" y="-40" width="40" height="40"/></g>
+    </svg>
+    <div class="asks" role="group" data-attr="aria-label" data-en="Questions to try" data-vi="Câu hỏi để thử" aria-label="Questions to try">
+      <button type="button" data-md-ask="export"><span lang="en">Where's the Export button?</span><span lang="vi">Nút Xuất ở đâu?</span></button>
+      <button type="button" data-md-ask="dark"><span lang="en">How do I turn on Dark Mode?</span><span lang="vi">Bật Chế độ tối ở đâu?</span></button>
+      <button type="button" data-md-ask="size"><span lang="en">Where do I change the font size?</span><span lang="vi">Đổi cỡ chữ ở đâu?</span></button>
+    </div>
+    <p class="md-found"><span lang="en">Found it. Want me to click it? I'll ask first.</span><span lang="vi">Tìm thấy rồi. Bạn có muốn BroBuddy bấm giúp không? BroBuddy luôn hỏi trước.</span></p>
+    <a class="md-go" href="#act-find"><span lang="en">See the full 3D demo</span><span lang="vi">Xem bản demo 3D đầy đủ</span></a>
+  </div>
+  <div class="dock-all" id="dock-all">
+    <ul>
+      <li>
+        <a class="file" href="../downloads/BroBuddy.dmg" download>BroBuddy.dmg</a>
+        <span class="req">macOS 13.3+ · Apple silicon</span>
+        <span class="sha" data-copy data-dl-shabox="mac" hidden><abbr>SHA-256</abbr> <code data-dl-sha="mac"></code></span>
+      </li>
+      <li>
+        <a class="file" href="../downloads/BroBuddy-Setup.exe" download>BroBuddy-Setup.exe</a>
+        <span class="req">Windows 10/11 · <a href="../downloads/Install-BroBuddy.cmd" download>Install-BroBuddy.cmd</a></span>
+        <span class="sha" data-copy data-dl-shabox="windows" hidden><abbr>SHA-256</abbr> <code data-dl-sha="windows"></code></span>
+      </li>
+      <li>
+        <a class="file" href="https://apps.apple.com/app/id6844074715" rel="noopener"><span lang="en">BroBuddy for iPhone</span><span lang="vi">BroBuddy cho iPhone</span></a>
+        <span class="req"><span lang="en">App Store · iPhone and iPad</span><span lang="vi">App Store · iPhone và iPad</span></span>
+      </li>
+      <li>
+        <a class="file" href="https://github.com/huy100408/brobuddy"><span lang="en">Source code</span><span lang="vi">Mã nguồn</span></a>
+        <span class="req"><span lang="en">MIT License · build it yourself</span><span lang="vi">Giấy phép MIT · tự biên dịch</span></span>
+      </li>
+      <li class="os-mac">
+        <span class="req"><span lang="en">Mac · install from Terminal</span><span lang="vi">Mac · cài bằng Terminal</span></span>
+        <span class="cmd" data-copy><code>curl -fsSL https://huy100408.github.io/jarvis-install/install.sh | bash</code></span>
+      </li>
+      <li class="os-win">
+        <span class="req"><span lang="en">Windows · install from PowerShell</span><span lang="vi">Windows · cài bằng PowerShell</span></span>
+        <span class="cmd" data-copy><code>irm https://huy100408.github.io/jarvis-install/install.ps1 | iex</code></span>
+      </li>
+      <li>
+        <nav data-attr="aria-label" data-en="Guides and legal" data-vi="Hướng dẫn và pháp lý" aria-label="Guides and legal">
+          <a lang="en" href="../guides/install-brobuddy-mac.html">Mac guide</a>
+          <a lang="en" href="../guides/install-brobuddy-windows.html">Windows guide</a>
+          <a lang="vi" href="../vi/huong-dan-cai-dat.html#mac">Hướng dẫn cho Mac</a>
+          <a lang="vi" href="../vi/huong-dan-cai-dat.html#windows">Hướng dẫn cho Windows</a>
+          <a href="../terms.html"><span lang="en">Terms &amp; Privacy</span><span lang="vi">Điều khoản &amp; Quyền riêng tư</span></a>
+          <a href="https://github.com/huy100408/brobuddy/issues"><span lang="en">Feedback</span><span lang="vi">Góp ý</span></a>
+        </nav>
+        <span class="req">© 2026 Brian Nguyen</span>
+      </li>
+    </ul>
+  </div>
+  <div class="dock-bar">
+    <a class="get os-mac" href="../downloads/BroBuddy.dmg" download><span lang="en">Download for Mac</span><span lang="vi">Tải cho Mac</span></a>
+    <a class="get os-win" href="../downloads/BroBuddy-Setup.exe" download><span lang="en">Download for Windows</span><span lang="vi">Tải cho Windows</span></a>
+    <a class="get os-ios" href="https://apps.apple.com/app/id6844074715" rel="noopener">App Store</a>
+    <button type="button" class="more demo" aria-expanded="false" aria-controls="dock-demo"><span lang="en">Demo</span><span lang="vi">Demo</span></button>
+    <button type="button" class="more" aria-expanded="false" aria-controls="dock-all"><span lang="en">More</span><span lang="vi">Thêm</span></button>
+  </div>
+</aside>
+
+<script src="/assets/site.js" defer></script>
+<script src="/assets/terms-gate.js" defer></script>
+<script src="/assets/downloads.js" defer></script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

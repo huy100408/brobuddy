@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hướng dẫn cài đặt BroBuddy trên Mac và Windows</title>
+<meta name="description" content="Cách cài BroBuddy trên Mac (macOS 13.3 trở lên, chip Apple silicon) và Windows 10/11 64-bit: tải bộ cài, cấp quyền, chọn AI, cập nhật và gỡ cài đặt.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://huy100408.github.io/jarvis-install/vi/huong-dan-cai-dat.html">
+<link rel="alternate" hreflang="vi" href="https://huy100408.github.io/jarvis-install/vi/huong-dan-cai-dat.html">
+<link rel="alternate" hreflang="en" href="https://huy100408.github.io/jarvis-install/guides/install-brobuddy-mac.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BroBuddy">
+<meta property="og:locale" content="vi_VN">
+<meta property="og:title" content="Hướng dẫn cài đặt BroBuddy trên Mac và Windows">
+<meta property="og:description" content="Cài BroBuddy trong vài phút, từng bước cho Mac và Windows.">
+<meta property="og:image" content="https://huy100408.github.io/jarvis-install/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": "Cài đặt BroBuddy trên Mac và Windows",
+  "inLanguage": "vi",
+  "step": [
+    {"@type": "HowToStep", "name": "Tải bộ cài", "text": "Tải BroBuddy.dmg cho Mac hoặc BroBuddy-Setup.exe cho Windows từ trang BroBuddy."},
+    {"@type": "HowToStep", "name": "Chạy bộ cài", "text": "Mở bộ cài và làm theo hướng dẫn. Hoặc dùng lệnh cài đặt trong Terminal (Mac) hay PowerShell (Windows)."},
+    {"@type": "HowToStep", "name": "Cấp quyền", "text": "Trên Mac, bật Ghi màn hình và Trợ năng cho BroBuddy trong Cài đặt hệ thống, Quyền riêng tư & Bảo mật."},
+    {"@type": "HowToStep", "name": "Chọn AI", "text": "Chọn Claude Code, Codex, Ollama, LM Studio hoặc khóa API của riêng bạn trong phần Cài đặt rồi bắt đầu dùng BroBuddy."}
+  ]
+}
+</script>
+<meta name="theme-color" content="#F4F9FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1221" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/boot.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Chuyển tới nội dung</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../assets/brand/icon-96.png" width="34" height="34" alt="">BroBuddy</a>
+    <nav class="nav-links" aria-label="Các mục">
+      <a href="#mac">Mac</a>
+      <a href="#windows">Windows</a>
+      <a href="#go-cai-dat">Gỡ cài đặt</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Ngôn ngữ">
+      <a href="../guides/install-brobuddy-mac.html" hreflang="en" aria-label="English">EN</a>
+      <a href="huong-dan-cai-dat.html" aria-current="page" aria-label="Tiếng Việt">VI</a>
+    </div>
+    <a class="btn sm" href="./#download">Tải về</a>
+  </div>
+</header>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+
+<main id="main" class="doc">
+  <div class="wrap">
+    <p class="eyebrow">Hướng dẫn</p>
+    <img class="doc-art" src="../assets/brand/typing.png" width="173" height="168" alt="">
+    <h1>Hướng dẫn cài đặt BroBuddy trên Mac và Windows</h1>
+    <p class="lead">BroBuddy nhìn màn hình, thao tác trên máy tính bằng chuột, bàn phím và dòng lệnh, và luôn hỏi trước khi làm việc gì có rủi ro. Cài đặt chỉ mất vài phút. BroBuddy miễn phí, mã nguồn mở, không có tài khoản và chạy bằng AI của riêng bạn.</p>
+
+    <h2 id="mac">Cài BroBuddy trên Mac</h2>
+    <h3>Yêu cầu</h3>
+    <ul>
+      <li><strong>macOS 13.3 trở lên và chip Apple silicon (dòng M).</strong> BroBuddy không chạy trên Mac Intel. Để kiểm tra, mở Terminal và gõ <code>uname -m</code>. Nếu kết quả là <code>arm64</code> thì máy bạn dùng được.</li>
+      <li>Kết nối Internet trong lúc cài.</li>
+    </ul>
+    <h3>Cách 1: dùng bộ cài .dmg</h3>
+    <ol>
+      <li>Tải <a href="../downloads/BroBuddy.dmg" download>BroBuddy.dmg</a>.</li>
+      <li>Mở tệp vừa tải và kéo BroBuddy vào thư mục Applications.</li>
+      <li>Mở BroBuddy từ Applications hoặc Launchpad.</li>
+    </ol>
+    <h3>Cách 2: dùng lệnh trong Terminal</h3>
+    <p>Dán lệnh sau vào Terminal. Lệnh này cài BroBuddy, khởi động các dịch vụ chạy nền và mở ứng dụng:</p>
+    <div class="cmd" data-copy><code>curl -fsSL https://huy100408.github.io/jarvis-install/install.sh | bash</code></div>
+    <p>Nếu máy chưa có Python 3.12, trình cài đặt sẽ tự cài qua Homebrew. Nếu chưa có Homebrew, hãy cài trước tại <a href="https://brew.sh" rel="noopener">brew.sh</a>. Trình cài đặt kiểm tra chữ ký của bản phát hành và mã SHA-256 trước khi cài.</p>
+    <p>Muốn tự kiểm tra tệp .dmg đã tải, chạy lệnh dưới đây rồi so kết quả với <code>dmg_sha256</code> trong <a href="../latest-mac.json">latest-mac.json</a>:</p>
+    <div class="cmd" data-copy><code>shasum -a 256 ~/Downloads/BroBuddy.dmg</code></div>
+    <h3>Cấp quyền cho BroBuddy</h3>
+    <p>BroBuddy cần nhìn màn hình và điều khiển chuột, bàn phím. Khi macOS hỏi, vào <strong>Cài đặt hệ thống, Quyền riêng tư &amp; Bảo mật</strong> và bật BroBuddy trong cả hai mục:</p>
+    <ul>
+      <li><strong>Ghi màn hình</strong> (Screen Recording)</li>
+      <li><strong>Trợ năng</strong> (Accessibility)</li>
+    </ul>
+
+    <h2 id="windows">Cài BroBuddy trên Windows 10 và 11</h2>
+    <p>BroBuddy cần Windows 10 hoặc 11 bản 64-bit, và được cài cho tài khoản người dùng của bạn nên không cần quyền quản trị.</p>
+    <h3>Cách 1: dùng bộ cài .exe</h3>
+    <ol>
+      <li>Tải <a href="../downloads/BroBuddy-Setup.exe" download>BroBuddy-Setup.exe</a> và nhấp đúp để chạy.</li>
+      <li>Nếu Windows hiện “Windows protected your PC”, chọn <strong>More info</strong> rồi <strong>Run anyway</strong>.</li>
+      <li>Làm theo hướng dẫn. BroBuddy sẽ có biểu tượng trong Start Menu và trên màn hình nền.</li>
+    </ol>
+    <p>Muốn kiểm tra tệp trước khi chạy, dùng lệnh dưới đây trong PowerShell rồi so kết quả với <code>exe_sha256</code> trong <a href="../latest-windows.json">latest-windows.json</a>:</p>
+    <div class="cmd" data-copy><code>Get-FileHash "$HOME\Downloads\BroBuddy-Setup.exe" -Algorithm SHA256</code></div>
+    <h3>Cách 2: dùng lệnh trong PowerShell</h3>
+    <div class="cmd" data-copy><code>irm https://huy100408.github.io/jarvis-install/install.ps1 | iex</code></div>
+    <p>Trình cài đặt tự thêm Python 3.12 nếu máy chưa có. Nếu thích nhấp đúp, tệp <a href="../downloads/Install-BroBuddy.cmd" download>Install-BroBuddy.cmd</a> làm đúng việc đó.</p>
+
+    <h2 id="chon-ai">Chọn AI và bắt đầu</h2>
+    <ol>
+      <li>Mở BroBuddy.</li>
+      <li>Gõ hoặc nói, ví dụ: “Mở Safari và tìm thời tiết hôm nay”.</li>
+      <li>Chọn AI của bạn trong phần Cài đặt. BroBuddy không có tài khoản: nó chạy bằng AI mà bạn đang dùng. Chọn <strong>Claude Code</strong> hoặc <strong>Codex</strong> (công cụ dòng lệnh chính thức, dùng gói đăng ký của bạn), <strong>Ollama</strong> hoặc <strong>LM Studio</strong> (mô hình chạy ngay trên máy tính), hoặc dán khóa API của riêng bạn cho dịch vụ tương thích với OpenAI hoặc Anthropic.</li>
+    </ol>
+    <div class="note"><p>Mật khẩu, thanh toán, truy cập Keychain và lệnh xóa dữ liệu luôn khiến BroBuddy dừng lại và chờ bạn duyệt.</p></div>
+
+    <h2 id="iphone">Dùng iPhone làm thiết bị đồng hành</h2>
+    <p>Ứng dụng cho iPhone và iPad (iOS 16.4 trở lên, <a href="https://apps.apple.com/app/id6844074715" rel="noopener">trên App Store</a>) có thể trò chuyện qua đám mây mà không cần máy tính, hoặc ghép đôi với máy tính để xem màn hình trực tiếp, nói và duyệt yêu cầu. Khi ghép đôi, điện thoại và máy tính cần cùng mạng hoặc cùng Tailscale; ghép nối bằng mã 6 chữ số hoặc mã QR mà BroBuddy hiển thị trên máy tính.</p>
+
+    <h2 id="cap-nhat">Cập nhật BroBuddy</h2>
+    <p>Mở Terminal (Mac) hoặc PowerShell (Windows) và chạy:</p>
+    <div class="cmd" data-copy><code>brobuddy update</code></div>
+
+    <h2 id="go-cai-dat">Gỡ cài đặt</h2>
+    <p>Lệnh gỡ cài đặt liệt kê mọi thứ trước rồi hỏi bạn trước khi xóa. Thêm <code>--keep-data</code> (Mac) hoặc <code>-KeepData</code> (Windows) nếu muốn giữ lại cài đặt.</p>
+    <div class="cmd" data-copy><code>brobuddy uninstall</code></div>
+    <p>Khi không có lệnh <code>brobuddy</code>, dùng lệnh cho Mac:</p>
+    <div class="cmd" data-copy><code>curl -fsSL https://huy100408.github.io/jarvis-install/uninstall.sh | bash</code></div>
+    <p>Hoặc lệnh cho Windows. Trên Windows, bạn cũng có thể vào <strong>Cài đặt (Settings), Ứng dụng (Apps), BroBuddy</strong> rồi chọn <strong>Gỡ cài đặt (Uninstall)</strong>.</p>
+    <div class="cmd" data-copy><code>irm https://huy100408.github.io/jarvis-install/uninstall.ps1 | iex</code></div>
+
+    <div class="cta">
+      <a class="btn" href="../downloads/BroBuddy.dmg" download>Tải cho Mac</a>
+      <a class="btn ghost" href="../downloads/BroBuddy-Setup.exe" download>Tải cho Windows</a>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <nav aria-label="Chân trang">
+      <a href="./">Trang chủ</a>
+      <a href="../guides/install-brobuddy-mac.html" hreflang="en">Mac guide (English)</a>
+      <a href="../guides/install-brobuddy-windows.html" hreflang="en">Windows guide (English)</a>
+      <a href="../terms.html">Điều khoản &amp; Quyền riêng tư</a>
+      <a href="https://github.com/huy100408/brobuddy/issues">Góp ý</a>
+    </nav>
+    <span>© 2026 Brian Nguyen</span>
+  </div>
+</footer>
+<script src="../assets/site.js" defer></script>
+<script src="../assets/terms-gate.js" defer></script>
+<script src="../assets/downloads.js" defer></script>
+</body>
+</html>

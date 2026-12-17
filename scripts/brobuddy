@@ -1,0 +1,545 @@
+#!/bin/bash
+# `brobuddy` launcher: start the server and open the Mac HUD. install-package copies it
+# to ~/.local/bin/brobuddy and adds a `jarvis` alias (symlink) for pre-rename habits.
+set -euo pipefail
+
+SITE="https://huy100408.github.io/jarvis-install"
+LEGACY_NAME="jarvis"
+
+# Install folder. A pre-rename install (~/Documents/Jarvis with a VERSION file) keeps
+# updating in place: a live install is never moved. New installs use ~/Documents/BroBuddy.
+LEGACY_DEST="${HOME}/Documents/Jarvis"
+if [ -f "${LEGACY_DEST}/VERSION" ] || [ -f "${LEGACY_DEST}/.${LEGACY_NAME}-dev" ]; then
+  DEST="${LEGACY_DEST}"
+else
+  DEST="${HOME}/Documents/BroBuddy"
+fi
+
+DATA="${HOME}/.brobuddy"
+SUPPORT="${HOME}/Library/Application Support/BroBuddy"
+AGENTS="${HOME}/Library/LaunchAgents"
+SERVER_LABEL="com.brobuddy.server"
+# LaunchAgents written by older versions; replaced (server) or retired (token bridge) on install.
+LEGACY_AGENTS=("com.${LEGACY_NAME}.server" "com.${LEGACY_NAME}.bridge")
+# BROBUDDY_APPS_DIR / BROBUDDY_SYS_BIN only redirect the install for tests (scripts/tests).
+APP="${BROBUDDY_APPS_DIR:-/Applications}/BroBuddy.app"
+LEGACY_APP="${BROBUDDY_APPS_DIR:-/Applications}/Jarvis.app"
+SYS_BIN="${BROBUDDY_SYS_BIN:-/usr/local/bin}"
+# Kept from the original app so macOS privacy permissions and settings carry over.
+BUNDLE_ID="com.jarvis.autonomous.mac"
+
+is_dev_checkout() {
+  [ -f "${DEST}/.brobuddy-dev" ] || [ -f "${DEST}/.${LEGACY_NAME}-dev" ]
+}
+
+resolve_python() {
+  if [ -f "${DEST}/.venv312/bin/python3" ]; then
+    echo "${DEST}/.venv312/bin/python3"
+  elif [ -f "${DEST}/.venv/bin/python3" ]; then
+    echo "${DEST}/.venv/bin/python3"
+  else
+    which python3
+  fi
+}
+
+# BEGIN update-verify (identical in install.sh and scripts/brobuddy; scripts/tests checks it)
+# Release manifests are signed (RSA-3072, SHA-256) by scripts/build_release.py. Nothing
+# inside a manifest (hash, file name) is trusted before verify_manifest passes.
+UPDATE_PUBKEY='-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvgIvLaWJXZ9Mz8HhRE9j
+lZRbNWOP48MCgjdD7LwlSgAO4kT9K5fGwML1LYcPnC+TPXtzEygcHeDuqDnD3MT2
+sZtgMS+5m7KlZV2b2kJw84xJylSnzsFqaXmzbvXgRo4+xSwd+9QFw+srgfh9qDj1
+NYNj4i6Mu/l+2jjgEjq3pjD5b7dsiH7ERuYXuIjzwaopBS8x/U17BeDvaj5VeIVI
+NQ9unCaC26upDllCzzQET91T22g799QcQ88kSO4beDNMAF74Jt/b1WqhHjyROYc9
+n1HO95xBPr8FyZ8o+evETp5A+yDNXjstsOstHzTgvR46QRl8wEMlE+Xs1f3K+NiZ
+yogcL5W0kIArkgcUIg37K9J9q3X8YJeGX2oWWM/JQeUYF6FlVUfutjDftpqBZ3oa
+FCuajkVKGIbj4d8/IVMY8wNNdiopef0MiJJNbN36Bp9OsCoiqE6Cl6lA3Yw4jKjF
+8nQzyG05e9uCL6ITpqsrwEGQAmaLAEHQugqesulBJ8ZlAgMBAAE=
+-----END PUBLIC KEY-----'
+# verify_manifest <file> <detached .sig>: 0 only when the signature is valid.
+verify_manifest() {
+  local pub rc ossl=/usr/bin/openssl
+  [ -x "${ossl}" ] || ossl=openssl
+  pub="$(mktemp)"
+  printf '%s\n' "${UPDATE_PUBKEY}" > "${pub}"
+  "${ossl}" dgst -sha256 -verify "${pub}" -signature "$2" "$1" >/dev/null 2>&1 && rc=0 || rc=$?
+  rm -f "${pub}"
+  return "${rc}"
+}
+# version_stamp 2026.12.12.1030-abcd1234 -> 202612121030 (empty when not a release version)
+version_stamp() {
+  local v
+  case "$1" in
+    [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[0-9][0-9][0-9][0-9]*)
+      v="${1%%-*}"
+      echo "${v//./}"
+      ;;
+  esac
+}
+# is_downgrade <installed> <offered>: 0 when the offered build is older than the installed one.
+is_downgrade() {
+  local have want
+  have="$(version_stamp "$1")"
+  want="$(version_stamp "$2")"
+  [ -n "${have}" ] && [ -n "${want}" ] && [ "${want}" -lt "${have}" ]
+}
+# END update-verify
+
+# The server makes its own random token (~/.brobuddy/server_token, 0600, plus the Keychain)
+# and never overwrites it. This script never writes a token; it only waits for the file.
+wait_for_token() {
+  for _ in {1..20}; do
+    [ -s "${DATA}/server_token" ] && return 0
+    sleep 0.5
+  done
+  return 0
+}
+
+# Stop the server, the Mac app and any pre-rename leftovers.
+stop_all() {
+  launchctl unload "${AGENTS}/${SERVER_LABEL}.plist" 2>/dev/null || true
+  retire_legacy_agents
+  pkill -f "brobuddy_server serve" 2>/dev/null || true
+  pkill -f "${LEGACY_NAME}_server serve" 2>/dev/null || true  # a server started before the rename
+  killall BroBuddyApp JarvisApp 2>/dev/null || true
+}
+
+# Import check for an install folder: its venv must load the server and core packages.
+smoke_test() {
+  env -u PYTHONPATH -u PYTHONHOME "$1/.venv312/bin/python3" -c "import brobuddy_core, brobuddy_server" >/dev/null 2>&1
+}
+
+# swap_dirs A B: exchange two folders with renames only (nothing is copied or deleted).
+swap_dirs() {
+  mv "$1" "$1.swap" && mv "$2" "$1" || { [ -d "$1.swap" ] && mv "$1.swap" "$1"; return 1; }
+  mv "$1.swap" "$2"
+}
+
+# Copy a folder as a clone when the volume allows it (APFS: instant, no extra space).
+clone_dir() {
+  cp -Rc "$1" "$2" 2>/dev/null || { rm -rf "$2"; cp -R "$1" "$2"; }
+}
+
+# Fetch <name> and <name>.sig from the release site; verify before anything is read.
+fetch_verified() {
+  curl -fsSL --proto '=https' -H "Cache-Control: no-cache" "${SITE}/$1" -o "$2/$1" || { echo "Cannot reach the BroBuddy release site; keeping current version."; return 1; }
+  curl -fsSL --proto '=https' -H "Cache-Control: no-cache" "${SITE}/$1.sig" -o "$2/$1.sig" || { echo "The release has no signature. Refusing to use it."; return 1; }
+  verify_manifest "$2/$1" "$2/$1.sig" || { echo "The release signature is invalid. Refusing to use it."; return 1; }
+}
+
+# Unload the older LaunchAgents and delete their plists (the token bridge is gone; the
+# server agent is reinstalled as ${SERVER_LABEL}).
+retire_legacy_agents() {
+  local label
+  for label in "${LEGACY_AGENTS[@]}"; do
+    if [ -f "${AGENTS}/${label}.plist" ]; then
+      launchctl unload "${AGENTS}/${label}.plist" 2>/dev/null || true
+      rm -f "${AGENTS}/${label}.plist"
+    fi
+  done
+  pkill -f "dist/src/cli.js serve" 2>/dev/null || true
+}
+
+start_server() {
+  local py="$1"
+  if [ -f "${AGENTS}/${SERVER_LABEL}.plist" ]; then
+    launchctl load -w "${AGENTS}/${SERVER_LABEL}.plist" 2>/dev/null || true
+  fi
+  for _ in {1..6}; do
+    (echo > /dev/tcp/127.0.0.1/20129) 2>/dev/null && return 0 || sleep 0.5
+  done
+  (cd "${DEST}" && nohup "${py}" -m brobuddy_server serve --port 20129 \
+    > /tmp/brobuddy_server.log 2>&1 &)
+}
+
+# Put the `brobuddy` command on PATH (run with the install folder as cwd).
+install_cli() {
+  # `brobuddy` on PATH, plus a `jarvis` alias so old habits and the old app keep working.
+  mkdir -p "${HOME}/.local/bin"
+  cp ./scripts/brobuddy "${HOME}/.local/bin/brobuddy.tmp"
+  chmod +x "${HOME}/.local/bin/brobuddy.tmp" ./scripts/brobuddy "./scripts/${LEGACY_NAME}"
+  mv -f "${HOME}/.local/bin/brobuddy.tmp" "${HOME}/.local/bin/brobuddy"
+  ln -sfn brobuddy "${HOME}/.local/bin/${LEGACY_NAME}"
+  if [ -w "${SYS_BIN}" ]; then
+    cp ./scripts/brobuddy "${SYS_BIN}/brobuddy.tmp" 2>/dev/null || true
+    chmod +x "${SYS_BIN}/brobuddy.tmp" 2>/dev/null || true
+    mv -f "${SYS_BIN}/brobuddy.tmp" "${SYS_BIN}/brobuddy" 2>/dev/null || true
+    # Only replace a `jarvis` command that is ours (it names our release site).
+    if [ ! -e "${SYS_BIN}/${LEGACY_NAME}" ] || grep -q "jarvis-install" "${SYS_BIN}/${LEGACY_NAME}" 2>/dev/null; then
+      ln -sfn brobuddy "${SYS_BIN}/${LEGACY_NAME}" 2>/dev/null || true
+    fi
+  fi
+  for rc in "${HOME}/.zshrc" "${HOME}/.zprofile"; do
+    if [ -f "$rc" ] || [ "$rc" = "${HOME}/.zshrc" ]; then
+      grep -q '\.local/bin' "$rc" 2>/dev/null || echo 'export PATH="${HOME}/.local/bin:${PATH}"' >> "$rc"
+    fi
+  done
+}
+
+# Install the Mac HUD app from the install folder (run with it as cwd).
+install_app() {
+  echo "Installing Mac HUD to ${APP}..."
+  # The pre-rename app is removed only when it is ours (same bundle id in its Info.plist).
+  if [ -d "${LEGACY_APP}" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${LEGACY_APP}/Contents/Info.plist" 2>/dev/null)" = "${BUNDLE_ID}" ]; then
+    rm -rf "${LEGACY_APP}"
+  fi
+  mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
+  cp brobuddy-ios/bin/mac/BroBuddyApp "${APP}/Contents/MacOS/BroBuddyApp"
+  chmod +x "${APP}/Contents/MacOS/BroBuddyApp"
+  # whisper.cpp for offline push-to-talk; the binary looks in Contents/Frameworks (@rpath).
+  rm -rf "${APP}/Contents/Frameworks/whisper.framework"
+  if [ -d brobuddy-ios/bin/mac/whisper.framework ]; then
+    mkdir -p "${APP}/Contents/Frameworks"
+    cp -R brobuddy-ios/bin/mac/whisper.framework "${APP}/Contents/Frameworks/"
+  fi
+  # The BroBuddy.dmg starter app leaves its setup program here; the real app replaces it.
+  rm -f "${APP}/Contents/MacOS/BroBuddySetup"
+  cp brobuddy-ios/Assets/Icons/BroBuddy.icns "${APP}/Contents/Resources/BroBuddy.icns"
+  cp -R brobuddy-ios/BroBuddyApp/Resources/* "${APP}/Contents/Resources/" 2>/dev/null || true
+  [ -d brobuddy-ios/bundles ] && cp -R brobuddy-ios/bundles/* "${APP}/Contents/Resources/"
+  cat > "${APP}/Contents/Info.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>BroBuddy</string>
+    <key>CFBundleExecutable</key>
+    <string>BroBuddyApp</string>
+    <key>CFBundleIdentifier</key>
+    <string>${BUNDLE_ID}</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>BroBuddy</string>
+    <key>CFBundleIconFile</key>
+    <string>BroBuddy</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.3</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>BroBuddy uses your microphone for Push-to-Talk and hands-free ("Hey BroBuddy") voice commands.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>BroBuddy uses speech recognition to turn your voice commands into actions on your Mac.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>BroBuddy reads your calendar when you enable calendar briefings.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>BroBuddy reads upcoming events for your calendar briefings.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>BroBuddy accesses reminders when you enable reminder assistance.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>BroBuddy reads and manages reminders at your request.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+</dict>
+</plist>
+EOF
+  printf "APPL????" > "${APP}/Contents/PkgInfo"
+  codesign -s - --force --deep "${APP}" 2>/dev/null || true
+  # The bundle folder may carry the dmg download's quarantine flag; this build was hash-checked above.
+  xattr -dr com.apple.quarantine "${APP}" 2>/dev/null || true
+}
+
+cmd="${1:-launch}"
+case "${cmd}" in
+  launch|start)
+    PY_BIN="$(resolve_python)"
+    if ! "${PY_BIN}" -c "import multipart" >/dev/null 2>&1; then
+      "${PY_BIN}" -m pip install -q "python-multipart>=0.0.9" 2>/dev/null || true
+    fi
+    launchctl unload "${AGENTS}/${SERVER_LABEL}.plist" 2>/dev/null || true
+    start_server "${PY_BIN}"
+    wait_for_token
+    open "${APP}" 2>/dev/null || echo "Mac app missing at ${APP}"
+    echo "BroBuddy launching."
+    ;;
+  stop)
+    launchctl unload "${AGENTS}/${SERVER_LABEL}.plist" 2>/dev/null || true
+    for label in "${LEGACY_AGENTS[@]}"; do
+      launchctl unload "${AGENTS}/${label}.plist" 2>/dev/null || true
+    done
+    pkill -f "brobuddy_server serve" 2>/dev/null || true
+    pkill -f "${LEGACY_NAME}_server serve" 2>/dev/null || true  # a server started before the rename
+    killall BroBuddyApp 2>/dev/null || true
+    echo "BroBuddy stopped."
+    ;;
+  add|packs)
+    SCRIPT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    PY_BIN="$(resolve_python)"
+    shift
+    if [ "$cmd" = add ]; then set -- add "$@"; elif [ "$#" -eq 0 ] || [ "$1" = list ]; then set -- packs; fi
+    if [ -f "${SCRIPT_ROOT}/brobuddy-core/src/brobuddy_core/macros/packs.py" ]; then
+      if [ -x "${SCRIPT_ROOT}/.venv312/bin/python" ]; then PY_BIN="${SCRIPT_ROOT}/.venv312/bin/python"; fi
+      PYTHONPATH="${SCRIPT_ROOT}/brobuddy-core/src" exec "${PY_BIN}" -P -m brobuddy_core.macros.packs "$@"
+    fi
+    exec "${PY_BIN}" -I -m brobuddy_core.macros.packs "$@"
+    ;;
+  chat)
+    # Interactive assistant mode; use this checkout when launched from a source tree.
+    SCRIPT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    if [ -f "${SCRIPT_ROOT}/brobuddy-core/src/brobuddy_core/__main__.py" ]; then
+      PY_BIN="$(resolve_python)"
+      shift
+      PYTHONPATH="${SCRIPT_ROOT}/brobuddy-core/src${PYTHONPATH:+:${PYTHONPATH}}" \
+        exec "${PY_BIN}" -m brobuddy_core chat "$@"
+    fi
+    PY_BIN="$(resolve_python)"
+    shift
+    exec "${PY_BIN}" -m brobuddy_core chat "$@"
+    ;;
+  status)
+    echo "=== BroBuddy Status ==="
+    echo "  • Install folder:      ${DEST}"
+    if (echo > /dev/tcp/127.0.0.1/20129) 2>/dev/null; then
+      echo "  • Server (port 20129): UP"
+    else
+      echo "  • Server (port 20129): DOWN"
+    fi
+    if pgrep -fl "BroBuddyApp" >/dev/null 2>&1; then
+      echo "  • Mac HUD App:         RUNNING"
+    else
+      echo "  • Mac HUD App:         NOT RUNNING"
+    fi
+    echo ""
+    echo "=== Recent Server Logs ==="
+    if [ -f "/tmp/brobuddy_server.log" ]; then
+      tail -n 15 /tmp/brobuddy_server.log
+    fi
+    if [ -f "${SUPPORT}/server/server.stderr.log" ]; then
+      tail -n 15 "${SUPPORT}/server/server.stderr.log"
+    fi
+    ;;
+  ensure)
+    # Start the server only if its loopback port is down. Used by the Mac app on
+    # launch so opening the app auto-runs the backend.
+    if (echo > /dev/tcp/127.0.0.1/20129) 2>/dev/null; then
+      echo "server: already up"
+    else
+      echo "server: starting..."
+      start_server "$(resolve_python)"
+    fi
+    ;;
+  update)
+    # Download the latest built release, verify it, and install it. The manifest must carry a
+    # valid signature before any hash or file name in it is trusted; older builds are refused.
+    shift
+    FORCE=""; ALLOW_DOWNGRADE=""
+    for arg in "$@"; do
+      case "${arg}" in
+        --force) FORCE=1 ;;
+        --allow-downgrade) ALLOW_DOWNGRADE=1 ;;
+        *) echo "Unknown option: ${arg}"; exit 1 ;;
+      esac
+    done
+    if is_dev_checkout; then
+      echo "This is a development checkout (${DEST}). Not replacing it."
+      exit 1
+    fi
+    TMP="$(mktemp -d)"
+    fetch_verified latest.json "${TMP}" || { rm -rf "${TMP}"; exit 1; }
+    REMOTE="$(plutil -extract version raw -o - "${TMP}/latest.json")"
+    LOCAL="$(cat "${DEST}/VERSION" 2>/dev/null || echo none)"
+    if [ -z "$(version_stamp "${REMOTE}")" ]; then
+      echo "The release has an unreadable version (${REMOTE}). Refusing to use it."
+      rm -rf "${TMP}"; exit 1
+    fi
+    if [ "${LOCAL}" = "${REMOTE}" ] && [ -z "${FORCE}" ]; then
+      echo "BroBuddy already up to date (${LOCAL})."
+      rm -rf "${TMP}"; exit 0
+    fi
+    if is_downgrade "${LOCAL}" "${REMOTE}" && [ -z "${ALLOW_DOWNGRADE}" ]; then
+      echo "Refusing to install an older release (${LOCAL} -> ${REMOTE}). Use --allow-downgrade to force it."
+      rm -rf "${TMP}"; exit 1
+    fi
+    echo "Updating BroBuddy ${LOCAL} -> ${REMOTE}..."
+    FILE="$(plutil -extract file raw -o - "${TMP}/latest.json")"
+    WANT="$(plutil -extract sha256 raw -o - "${TMP}/latest.json")"
+    curl -fL --proto '=https' --progress-bar "${SITE}/${FILE}" -o "${TMP}/brobuddy.tar.gz" || { echo "Download failed."; rm -rf "${TMP}"; exit 1; }
+    if [ "$(shasum -a 256 "${TMP}/brobuddy.tar.gz" | cut -d' ' -f1)" != "${WANT}" ]; then
+      echo "Download check failed (hash mismatch). Keeping current version."
+      rm -rf "${TMP}"; exit 1
+    fi
+    mkdir "${TMP}/pkg"
+    tar -xzf "${TMP}/brobuddy.tar.gz" -C "${TMP}/pkg"
+    # The release unpacks to Jarvis/ (kept so pre-rename launchers can update; see
+    # scripts/build_release.py). The new release installs itself, so new steps always run.
+    exec bash "${TMP}/pkg/Jarvis/scripts/brobuddy" install-package "${TMP}/pkg/Jarvis"
+    ;;
+  rollback)
+    # Swap the previous install (kept in ${DEST}.previous) back in. Run it again to go forward.
+    OLD="${DEST}.previous"
+    [ -d "${OLD}" ] || { echo "No previous install to roll back to."; exit 1; }
+    if is_dev_checkout; then
+      echo "This is a development checkout (${DEST}). Not replacing it."
+      exit 1
+    fi
+    if [ ! -x "${OLD}/.venv312/bin/python3" ] || [ ! -f "${OLD}/VERSION" ]; then
+      echo "The previous install has no Python environment (an older updater moved it out)."
+      echo "Install it again instead: brobuddy update --force --allow-downgrade"
+      exit 1
+    fi
+    echo "Rolling back $(cat "${DEST}/VERSION" 2>/dev/null || echo none) -> $(cat "${OLD}/VERSION")..."
+    stop_all
+    swap_dirs "${DEST}" "${OLD}" || { echo "Could not swap the install folders. Nothing was changed."; exit 1; }
+    if ! smoke_test "${DEST}"; then
+      echo "The previous install does not start. Restoring the current one."
+      swap_dirs "${DEST}" "${OLD}"
+      exit 1
+    fi
+    cd "${DEST}"
+    bash ./brobuddy-server/scripts/install_launch_agent.sh >/dev/null || true
+    install_cli
+    install_app
+    echo "BroBuddy $(cat VERSION) restored."
+    [ -n "${BROBUDDY_SKIP_LAUNCH:-${JARVIS_SKIP_LAUNCH:-}}" ] && exit 0
+    exec "${DEST}/scripts/brobuddy" launch
+    ;;
+  install-package)
+    # Install an unpacked release folder ($2) into ${DEST}. Used by the web
+    # installer, the dmg and `brobuddy update` (and the old `jarvis update`).
+    SRC="${2:?usage: brobuddy install-package <unpacked release folder>}"
+    SRC="$(cd "${SRC}" && pwd)"
+    [ -f "${SRC}/VERSION" ] || { echo "Not a BroBuddy release folder: ${SRC}"; exit 1; }
+    if is_dev_checkout; then
+      echo "This is a development checkout (${DEST}). Not replacing it."
+      exit 1
+    fi
+    for dir in /opt/homebrew/bin /usr/local/bin; do
+      if [ -d "$dir" ] && [[ ":$PATH:" != *":$dir:"* ]]; then export PATH="$dir:${PATH}"; fi
+    done
+    PY312="$(command -v python3.12 || true)"
+    [ -z "${PY312}" ] && [ -x /opt/homebrew/opt/python@3.12/bin/python3.12 ] && PY312=/opt/homebrew/opt/python@3.12/bin/python3.12
+    if [ -z "${PY312}" ] && command -v brew >/dev/null 2>&1; then
+      echo "Installing Python 3.12 via Homebrew..."
+      brew install python@3.12 && PY312="$(brew --prefix python@3.12)/bin/python3.12"
+    fi
+    if [ -z "${PY312}" ] || ! "${PY312}" -c 'import sys; assert sys.version_info[:2] == (3, 12)' 2>/dev/null; then
+      echo "BroBuddy needs Python 3.12 (brew install python@3.12). Nothing was changed."
+      exit 1
+    fi
+
+    # Stage the new folder, then swap with renames. The previous install stays in
+    # ${DEST}.previous (venvs included, so `brobuddy rollback` works) until the next update.
+    stop_all
+    OLD="${DEST}.previous"
+    mkdir -p "$(dirname "${DEST}")"
+    rm -rf "${DEST}.new"
+    mv "${SRC}" "${DEST}.new"
+    rm -rf "${OLD}"
+    [ -d "${DEST}" ] && mv "${DEST}" "${OLD}"
+    mv "${DEST}.new" "${DEST}"
+    cd "${DEST}"
+
+    # Everything that can fail runs in here; a failure restores the previous install.
+    build_environment() {
+      # Python 3.12 environment: clone the previous one (the previous install keeps its own).
+      if [ -x "${OLD}/.venv312/bin/python3" ] && "${OLD}/.venv312/bin/python3" -c 'import sys; assert sys.version_info[:2] == (3, 12)' 2>/dev/null; then
+        clone_dir "${OLD}/.venv312" .venv312
+      else
+        echo "Creating Python environment..."
+        "${PY312}" -m venv .venv312
+      fi
+      .venv312/bin/python3 -m pip uninstall -q -y brobuddy-core brobuddy-server >/dev/null 2>&1 || true
+      echo "Installing Python packages..."
+      .venv312/bin/python3 -m pip install -q --upgrade pip >/dev/null 2>&1 || true
+      # A BroBuddy.dmg package carries its Python wheels (notarized and re-signed, so their hashes
+      # no longer match PyPI's). Otherwise install the hash-locked set; older releases have no lock.
+      if [ -d wheels ] && .venv312/bin/python3 -m pip install -q --no-index --find-links wheels -r requirements.txt; then
+        :
+      elif [ -f requirements.lock ]; then
+        .venv312/bin/python3 -m pip install -q --require-hashes -r requirements.lock
+      else
+        echo "WARNING: this release has no requirements.lock; installing unpinned dependencies." >&2
+        .venv312/bin/python3 -m pip install -q -r requirements.txt
+      fi
+      rm -rf wheels
+      SITE_PKGS="$(.venv312/bin/python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+      rm -f "${SITE_PKGS}/${LEGACY_NAME}.pth"
+      printf '%s\n%s\n' "${DEST}/brobuddy-server/src" "${DEST}/brobuddy-core/src" > "${SITE_PKGS}/brobuddy.pth"
+      smoke_test "${DEST}" || { echo "The new install does not start (import check failed)." >&2; return 1; }
+
+      # Local Vietnamese voice (VieNeu-TTS, Apache-2.0) gets its own environment so its
+      # packages never touch BroBuddy's. Best effort: without it BroBuddy speaks Vietnamese
+      # with Fish Audio or the system voice, and the next update retries.
+      if [ -f brobuddy-core/vieneu-requirements.txt ]; then
+        if [ -x "${OLD}/.venv-vieneu/bin/python3" ] && cmp -s "${OLD}/brobuddy-core/vieneu-requirements.txt" brobuddy-core/vieneu-requirements.txt; then
+          clone_dir "${OLD}/.venv-vieneu" .venv-vieneu
+        else
+          echo "Installing the Vietnamese voice (one time, about 800 MB)..."
+          rm -rf .venv-vieneu.tmp
+          # No inherited PYTHONPATH: pip must install every package into the new environment.
+          if env -u PYTHONPATH -u PYTHONHOME "${PY312}" -m venv .venv-vieneu.tmp \
+            && env -u PYTHONPATH -u PYTHONHOME .venv-vieneu.tmp/bin/python3 -m pip install -q --upgrade pip >/dev/null 2>&1 \
+            && env -u PYTHONPATH -u PYTHONHOME .venv-vieneu.tmp/bin/python3 -m pip install -q -r brobuddy-core/vieneu-requirements.txt >/dev/null 2>&1 \
+            && env -u PYTHONPATH -u PYTHONHOME .venv-vieneu.tmp/bin/python3 -c "import vieneu, soundfile" >/dev/null 2>&1; then
+            mv .venv-vieneu.tmp .venv-vieneu
+          else
+            rm -rf .venv-vieneu.tmp
+            echo "Vietnamese voice not installed (no internet?). Using Fish Audio or the system voice; 'brobuddy update' retries."
+          fi
+        fi
+      fi
+    }
+
+    set +e
+    ( set -e; build_environment; bash ./brobuddy-server/scripts/install_launch_agent.sh >/dev/null )
+    BUILD_RC=$?
+    set -e
+    if [ "${BUILD_RC}" -ne 0 ]; then
+      echo "Install failed; restoring the previous BroBuddy..." >&2
+      cd "${HOME}"
+      stop_all
+      rm -rf "${DEST}.failed"
+      mv "${DEST}" "${DEST}.failed"
+      if [ -d "${OLD}" ]; then
+        mv "${OLD}" "${DEST}"
+        bash "${DEST}/brobuddy-server/scripts/install_launch_agent.sh" >/dev/null 2>&1 || true
+        start_server "$(resolve_python)" || true
+        echo "The previous BroBuddy is back in place. Run the update again later." >&2
+      else
+        echo "Nothing was installed. Run the installer again." >&2
+      fi
+      rm -rf "${DEST}.failed"
+      exit 1
+    fi
+
+    install_cli
+    install_app
+
+    echo ""
+    echo "BroBuddy $(cat VERSION) installed. Launch anytime with: brobuddy launch"
+    # The dmg starter app launches BroBuddy itself after it quits (same bundle id).
+    [ -n "${BROBUDDY_SKIP_LAUNCH:-${JARVIS_SKIP_LAUNCH:-}}" ] && exit 0
+    exec "${DEST}/scripts/brobuddy" launch
+    ;;
+  uninstall)
+    # Runs a copy from /tmp: the uninstaller deletes this script's folder.
+    shift
+    TMP="$(mktemp -d)"
+    if [ -f "${DEST}/uninstall.sh" ]; then
+      cp "${DEST}/uninstall.sh" "${TMP}/uninstall.sh"
+    else
+      curl -fsSL "${SITE}/uninstall.sh" -o "${TMP}/uninstall.sh" || { echo "Cannot download the uninstaller."; exit 1; }
+    fi
+    exec bash "${TMP}/uninstall.sh" "$@"
+    ;;
+  *)
+    echo "Usage: brobuddy {launch|add <path|https-url|github:owner/repo[@ref][/path.buddy]>|packs [list|enable ID|disable ID|uninstall ID]|chat [--config FILE] [--conversation-id ID]|stop|status|ensure|update [--force] [--allow-downgrade]|rollback|uninstall [--yes] [--keep-data]|install-package <dir>}"
+    echo "(jarvis is an alias for brobuddy.)"
+    exit 1
+    ;;
+esac

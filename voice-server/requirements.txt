@@ -1,0 +1,5 @@
+# Hải Đăng cloud voice (Linux arm64 / Oracle Always Free). Apache-2.0 model, MIT service.
+vieneu==3.8.6
+soundfile==0.14.0
+fastapi>=0.110
+uvicorn>=0.30

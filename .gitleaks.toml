@@ -1,0 +1,28 @@
+title = "BroBuddy public gitleaks config"
+# Exported as .gitleaks.toml in the public tree (see scripts/export_public.py). No history allowlists.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake keys that tests use on purpose, and public keys."
+paths = [
+  # Fixtures: fake "sk-..." / "thk_live_..." strings that the redaction and settings tests feed in.
+  '''brobuddy-core/tests/test_coding\.py''',
+  '''brobuddy-core/tests/test_gatekeeper\.py''',
+  '''brobuddy-core/tests/test_memory\.py''',
+  '''brobuddy-server/tests/test_settings\.py''',
+  '''brobuddy-server/tests/test_admin_ai_keys\.py''',
+  '''brobuddy-core/tests/test_security_hardening\.py''',
+  '''brobuddy-core/tests/test_security_redteam\.py''',
+  # Fake curl credentials that the ambient terminal-hook redaction tests feed in.
+  '''brobuddy-core/tests/test_ambient\.py''',
+  '''brobuddy-ios/Tests/BroBuddyAppTests/CloudAccountLifecycleTests\.swift''',
+]
+regexTarget = "line"
+regexes = [
+  # Supabase publishable key: public by design, it ships in the website and the apps.
+  '''sb_publishable_[A-Za-z0-9_\-]+''',
+  # UserDefaults key names, not secrets.
+  '''storageKey\s*=\s*"[A-Za-z0-9_.\-]+"''',
+]

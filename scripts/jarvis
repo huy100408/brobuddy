@@ -1,0 +1,7 @@
+#!/bin/bash
+# Compatibility shim for the pre-rename command name. Two things still call this path:
+#   * an existing user's OLD `jarvis update`, which unpacks the new release and runs
+#     `bash <pkg>/Jarvis/scripts/jarvis install-package <pkg>/Jarvis`;
+#   * the old Mac app and habits that run `jarvis <command>`.
+# Everything is handled by scripts/brobuddy.
+exec bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/brobuddy" "$@"

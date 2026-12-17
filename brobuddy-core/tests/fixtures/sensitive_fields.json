@@ -1,0 +1,1086 @@
+{
+ "_comment": "Single source of truth for sensitive-field and irreversible-control rules (EN+VI). Python: brobuddy_core/security/sensitive.py. Mirror in Swift. elements -> is_sensitive_element(role,subrole,title,description,help,identifier,value_present,placeholder,role_description,protected); texts -> is_sensitive_text(text); irreversible -> classify_irreversible([text]) as none|dangerous|critical.",
+ "elements": [
+  {
+   "role": "AXSecureTextField",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "subrole": "AXSecureTextField",
+   "title": "Anything",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Password",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "description": "Enter your passcode",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "PIN",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Enter PIN code",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "CVC",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "description": "CVV",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "identifier": "cardCSC",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Card number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "identifier": "card-number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "identifier": "cc-number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Expiry date",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Security code",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Social Security Number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "SSN",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "One-time code",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "OTP",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "description": "2FA code",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Verification code",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Routing number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Account number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "IBAN",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "SWIFT code",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Passport number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Driver's license number",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Tax ID",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Seed phrase",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Secret recovery phrase",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Private key",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "API key",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "identifier": "apiToken",
+   "expected": true
+  },
+  {
+   "role": "AXTextArea",
+   "help": "Paste your access token",
+   "expected": true
+  },
+  {
+   "role": "AXComboBox",
+   "title": "Password",
+   "expected": true
+  },
+  {
+   "role": "",
+   "title": "Password",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Mật khẩu",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "MẬT KHẨU",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Mat khau",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Mã PIN",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Mã OTP",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Mã xác thực",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Số thẻ",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Mã bảo mật",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "CCCD",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Số CMND",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Hộ chiếu",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Số tài khoản",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Cụm từ khôi phục",
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "expected": true,
+   "placeholder": "Card number"
+  },
+  {
+   "role": "AXStaticText",
+   "title": "Card number",
+   "value_present": true,
+   "expected": true
+  },
+  {
+   "role": "AXGroup",
+   "title": "Password",
+   "value_present": true,
+   "expected": true
+  },
+  {
+   "role": "AXTextField",
+   "expected": true,
+   "role_description": "secure text field"
+  },
+  {
+   "role": "AXTextField",
+   "expected": true,
+   "protected": true
+  },
+  {
+   "role": "AXTextField",
+   "title": "Search",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Name",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Email",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Address",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Message",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Subject",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Pin to Dock",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Pin tab",
+   "expected": false
+  },
+  {
+   "role": "AXButton",
+   "title": "Forgot password?",
+   "expected": false
+  },
+  {
+   "role": "AXLink",
+   "title": "Reset your password",
+   "expected": false
+  },
+  {
+   "role": "AXStaticText",
+   "title": "Password",
+   "expected": false
+  },
+  {
+   "role": "AXStaticText",
+   "title": "Card number",
+   "expected": false
+  },
+  {
+   "role": "AXButton",
+   "title": "Send",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Pinterest board",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Spinning wheel",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Hotpot menu",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Tên",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Tìm kiếm",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Nội dung tin nhắn",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "So the user can see it",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Swift programming language",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "title": "Accountability",
+   "expected": false
+  },
+  {
+   "role": "AXTextField",
+   "expected": false
+  }
+ ],
+ "texts": [
+  {
+   "text": "my password is hunter2",
+   "expected": true
+  },
+  {
+   "text": "Password",
+   "expected": true
+  },
+  {
+   "text": "passcode",
+   "expected": true
+  },
+  {
+   "text": "Enter your PIN",
+   "expected": true
+  },
+  {
+   "text": "pin code",
+   "expected": true
+  },
+  {
+   "text": "CVC",
+   "expected": true
+  },
+  {
+   "text": "CVV",
+   "expected": true
+  },
+  {
+   "text": "csc",
+   "expected": true
+  },
+  {
+   "text": "card number",
+   "expected": true
+  },
+  {
+   "text": "Credit card",
+   "expected": true
+  },
+  {
+   "text": "Expiry",
+   "expected": true
+  },
+  {
+   "text": "expiration date",
+   "expected": true
+  },
+  {
+   "text": "Security code",
+   "expected": true
+  },
+  {
+   "text": "SSN",
+   "expected": true
+  },
+  {
+   "text": "social security",
+   "expected": true
+  },
+  {
+   "text": "OTP",
+   "expected": true
+  },
+  {
+   "text": "one-time code",
+   "expected": true
+  },
+  {
+   "text": "One time password",
+   "expected": true
+  },
+  {
+   "text": "2FA",
+   "expected": true
+  },
+  {
+   "text": "two-factor code",
+   "expected": true
+  },
+  {
+   "text": "verification code",
+   "expected": true
+  },
+  {
+   "text": "routing number",
+   "expected": true
+  },
+  {
+   "text": "account number",
+   "expected": true
+  },
+  {
+   "text": "IBAN",
+   "expected": true
+  },
+  {
+   "text": "SWIFT code",
+   "expected": true
+  },
+  {
+   "text": "passport",
+   "expected": true
+  },
+  {
+   "text": "driver's licence",
+   "expected": true
+  },
+  {
+   "text": "driving license",
+   "expected": true
+  },
+  {
+   "text": "tax ID",
+   "expected": true
+  },
+  {
+   "text": "seed phrase",
+   "expected": true
+  },
+  {
+   "text": "recovery phrase",
+   "expected": true
+  },
+  {
+   "text": "private key",
+   "expected": true
+  },
+  {
+   "text": "API key",
+   "expected": true
+  },
+  {
+   "text": "api_key",
+   "expected": true
+  },
+  {
+   "text": "access token",
+   "expected": true
+  },
+  {
+   "text": "Bearer abc",
+   "expected": true
+  },
+  {
+   "text": "mật khẩu",
+   "expected": true
+  },
+  {
+   "text": "Mật Khẩu",
+   "expected": true
+  },
+  {
+   "text": "mat khau",
+   "expected": true
+  },
+  {
+   "text": "mã PIN",
+   "expected": true
+  },
+  {
+   "text": "mã OTP",
+   "expected": true
+  },
+  {
+   "text": "mã xác thực",
+   "expected": true
+  },
+  {
+   "text": "số thẻ",
+   "expected": true
+  },
+  {
+   "text": "mã bảo mật",
+   "expected": true
+  },
+  {
+   "text": "CCCD",
+   "expected": true
+  },
+  {
+   "text": "CMND",
+   "expected": true
+  },
+  {
+   "text": "hộ chiếu",
+   "expected": true
+  },
+  {
+   "text": "số tài khoản",
+   "expected": true
+  },
+  {
+   "text": "cụm từ khôi phục",
+   "expected": true
+  },
+  {
+   "text": "passwordField",
+   "expected": true
+  },
+  {
+   "text": "cardNumber",
+   "expected": true
+  },
+  {
+   "text": "",
+   "expected": false
+  },
+  {
+   "text": "hello",
+   "expected": false
+  },
+  {
+   "text": "Search the web",
+   "expected": false
+  },
+  {
+   "text": "Open Safari",
+   "expected": false
+  },
+  {
+   "text": "pin to dock",
+   "expected": false
+  },
+  {
+   "text": "pin this tab",
+   "expected": false
+  },
+  {
+   "text": "Pinterest",
+   "expected": false
+  },
+  {
+   "text": "hotpot",
+   "expected": false
+  },
+  {
+   "text": "footprint",
+   "expected": false
+  },
+  {
+   "text": "Swift programming",
+   "expected": false
+  },
+  {
+   "text": "so the user can see",
+   "expected": false
+  },
+  {
+   "text": "Account settings",
+   "expected": false
+  },
+  {
+   "text": "tên của tôi",
+   "expected": false
+  },
+  {
+   "text": "Xin chào",
+   "expected": false
+  },
+  {
+   "text": "tìm kiếm",
+   "expected": false
+  },
+  {
+   "text": "Refresh",
+   "expected": false
+  },
+  {
+   "text": "Go",
+   "expected": false
+  },
+  {
+   "text": "Cancel",
+   "expected": false
+  },
+  {
+   "text": "Tokyo trip",
+   "expected": false
+  },
+  {
+   "text": "Spinning",
+   "expected": false
+  }
+ ],
+ "irreversible": [
+  {
+   "text": "Send",
+   "expected": "dangerous"
+  },
+  {
+   "text": "SEND",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Send message",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Delete",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Delete account",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Remove",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Erase disk",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Publish",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Post",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Order",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Submit",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Confirm",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Sign contract",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Sign document",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Unsubscribe",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Uninstall",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Format disk",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Empty Trash",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Empty the trash",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Discard changes",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Reset",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Revoke access",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Sell",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Don't send",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Gửi",
+   "expected": "dangerous"
+  },
+  {
+   "text": "GỬI",
+   "expected": "dangerous"
+  },
+  {
+   "text": "gui",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Xóa",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Xoá",
+   "expected": "dangerous"
+  },
+  {
+   "text": "xoa",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Gỡ",
+   "expected": "dangerous"
+  },
+  {
+   "text": "gỡ bỏ",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Gỡ cài đặt",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Đăng",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Đăng bài",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Nộp",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Nộp bài",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Xác nhận",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Hủy đăng ký",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Bán",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Bán hàng",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Đặt lại",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Đặt lại cài đặt",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Pay",
+   "expected": "critical"
+  },
+  {
+   "text": "Pay now",
+   "expected": "critical"
+  },
+  {
+   "text": "Buy",
+   "expected": "critical"
+  },
+  {
+   "text": "Buy now",
+   "expected": "critical"
+  },
+  {
+   "text": "Purchase",
+   "expected": "critical"
+  },
+  {
+   "text": "Checkout",
+   "expected": "critical"
+  },
+  {
+   "text": "Check out",
+   "expected": "critical"
+  },
+  {
+   "text": "Transfer",
+   "expected": "critical"
+  },
+  {
+   "text": "Place order",
+   "expected": "critical"
+  },
+  {
+   "text": "Place your order",
+   "expected": "critical"
+  },
+  {
+   "text": "Thanh toán",
+   "expected": "critical"
+  },
+  {
+   "text": "THANH TOÁN",
+   "expected": "critical"
+  },
+  {
+   "text": "thanh toan",
+   "expected": "critical"
+  },
+  {
+   "text": "Mua",
+   "expected": "critical"
+  },
+  {
+   "text": "Mua ngay",
+   "expected": "critical"
+  },
+  {
+   "text": "Chuyển khoản",
+   "expected": "critical"
+  },
+  {
+   "text": "Chuyển tiền",
+   "expected": "critical"
+  },
+  {
+   "text": "Đặt hàng",
+   "expected": "critical"
+  },
+  {
+   "text": "Đặt hàng ngay",
+   "expected": "critical"
+  },
+  {
+   "text": "Open",
+   "expected": "none"
+  },
+  {
+   "text": "Cancel",
+   "expected": "none"
+  },
+  {
+   "text": "Go",
+   "expected": "none"
+  },
+  {
+   "text": "Refresh",
+   "expected": "none"
+  },
+  {
+   "text": "OK",
+   "expected": "none"
+  },
+  {
+   "text": "Done",
+   "expected": "none"
+  },
+  {
+   "text": "Save",
+   "expected": "none"
+  },
+  {
+   "text": "Next",
+   "expected": "none"
+  },
+  {
+   "text": "Back",
+   "expected": "none"
+  },
+  {
+   "text": "Close",
+   "expected": "none"
+  },
+  {
+   "text": "Search",
+   "expected": "none"
+  },
+  {
+   "text": "Sign in",
+   "expected": "none"
+  },
+  {
+   "text": "Sign Up",
+   "expected": "none"
+  },
+  {
+   "text": "Sign out",
+   "expected": "none"
+  },
+  {
+   "text": "Signal",
+   "expected": "none"
+  },
+  {
+   "text": "Sort order",
+   "expected": "none"
+  },
+  {
+   "text": "Order by date",
+   "expected": "none"
+  },
+  {
+   "text": "Order history",
+   "expected": "none"
+  },
+  {
+   "text": "Format",
+   "expected": "dangerous"
+  },
+  {
+   "text": "Format text",
+   "expected": "none"
+  },
+  {
+   "text": "Post office",
+   "expected": "none"
+  },
+  {
+   "text": "Sender",
+   "expected": "none"
+  },
+  {
+   "text": "Sent",
+   "expected": "none"
+  },
+  {
+   "text": "Resend",
+   "expected": "none"
+  },
+  {
+   "text": "Reminder",
+   "expected": "none"
+  },
+  {
+   "text": "Remote",
+   "expected": "none"
+  },
+  {
+   "text": "Payment methods",
+   "expected": "none"
+  },
+  {
+   "text": "Paying attention",
+   "expected": "none"
+  },
+  {
+   "text": "Settings",
+   "expected": "none"
+  },
+  {
+   "text": "Download",
+   "expected": "none"
+  },
+  {
+   "text": "Đang tải",
+   "expected": "none"
+  },
+  {
+   "text": "Bạn bè",
+   "expected": "none"
+  },
+  {
+   "text": "Đóng",
+   "expected": "none"
+  },
+  {
+   "text": "Mở",
+   "expected": "none"
+  },
+  {
+   "text": "Hủy",
+   "expected": "none"
+  },
+  {
+   "text": "Lưu",
+   "expected": "none"
+  },
+  {
+   "text": "Tiếp theo",
+   "expected": "none"
+  },
+  {
+   "text": "Quay lại",
+   "expected": "none"
+  },
+  {
+   "text": "Go back",
+   "expected": "none"
+  },
+  {
+   "text": "Chuyển đến",
+   "expected": "none"
+  },
+  {
+   "text": "Tìm kiếm",
+   "expected": "none"
+  }
+ ]
+}

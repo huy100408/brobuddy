@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>BroBuddy Globe</title>
+<script>window.CESIUM_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/cesium/1.124.0/';</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.124.0/Widgets/widgets.css">
+<style>
+  html,body,#m{margin:0;height:100%;width:100%;background:#02050a;overflow:hidden}
+  html.light,html.light body,html.light #m{background:#dce8f5}
+  .cesium-viewer-bottom,.cesium-viewer-toolbar,.cesium-widget-credits,.cesium-widget-errorPanel{display:none!important}
+  .cesium-viewer,.cesium-widget,.cesium-widget canvas{width:100%;height:100%}
+  .map-modes{position:absolute;top:14px;right:16px;z-index:10;display:flex;gap:2px;background:rgba(2,5,10,.78);border:1px solid rgba(56,189,248,.32);border-radius:6px;padding:3px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 4px 16px rgba(0,0,0,.4);user-select:none}
+  html.light .map-modes{background:rgba(220,232,245,.88);border-color:rgba(2,132,199,.35);box-shadow:0 4px 16px rgba(0,0,0,.1)}
+  .map-btn{appearance:none;background:transparent;border:1px solid transparent;color:#94a3b8;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;font-weight:600;letter-spacing:.8px;padding:4px 9px;border-radius:4px;cursor:pointer;transition:all .15s ease;line-height:1.2}
+  .map-btn:hover{color:#e2e8f0;background:rgba(56,189,248,.08)}
+  .map-btn.active{color:#38bdf8;background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.5);box-shadow:0 0 8px rgba(56,189,248,.2)}
+  html.light .map-btn{color:#64748b}
+  html.light .map-btn:hover{color:#0f172a;background:rgba(2,132,199,.08)}
+  html.light .map-btn.active{color:#0284c7;background:rgba(2,132,199,.15);border-color:rgba(2,132,199,.5)}
+  @media (max-width:480px){.map-modes{top:8px;right:8px}.map-btn{font-size:9px;padding:3px 6px}}
+</style>
+</head>
+<body>
+<nav class="map-modes" aria-label="Map style">
+  <button type="button" class="map-btn active" data-mode="streets" aria-pressed="true">STREETS</button>
+  <button type="button" class="map-btn" data-mode="hybrid" aria-pressed="false">HYBRID</button>
+  <button type="button" class="map-btn" data-mode="satellite" aria-pressed="false">SATELLITE</button>
+</nav>
+<div id="m"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.124.0/Cesium.js"></script>
+<script>
+// Same globe as the Mac app (HUDCesiumGlobe.swift). Route comes from the query string:
+// ?olat&olon&on&dlat&dlon&dn&light=1. Names are drawn on the canvas, never parsed as HTML.
+(async function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  function num(k, lim) { var v = parseFloat(q.get(k)); return isFinite(v) && Math.abs(v) <= lim ? v : null; }
+  var light = q.get('light') === '1';
+  if (light) document.documentElement.className = 'light';
+  var D = null;
+  var o = [num('olat', 90), num('olon', 180)], d = [num('dlat', 90), num('dlon', 180)];
+  if (o[0] !== null && o[1] !== null && d[0] !== null && d[1] !== null) {
+    D = { oLat: o[0], oLon: o[1], dLat: d[0], dLon: d[1],
+          oName: String(q.get('on') || '').slice(0, 22), dName: String(q.get('dn') || '').slice(0, 22) };
+  }
+  var bg = light ? '#dce8f5' : '#02050a', ocean = light ? '#7eafd4' : '#0a3a6e';
+  var TILES = 'https://services.arcgisonline.com/ArcGIS/rest/services/';
+  var STREETS_URL = TILES + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+  var IMAGERY_URL = TILES + 'World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  var ROADS_URL = TILES + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
+  var LABELS_URL = TILES + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+  function provider(url) {
+    return new Cesium.UrlTemplateImageryProvider({ url: url, maximumLevel: 19 });
+  }
+  var viewer = null;
+  if (window.Cesium) {
+    Cesium.Ion.defaultAccessToken = '';
+    viewer = new Cesium.Viewer('m', {
+      animation: false, timeline: false, geocoder: false, homeButton: false,
+      sceneModePicker: false, baseLayerPicker: false, navigationHelpButton: false,
+      fullscreenButton: false, infoBox: false, selectionIndicator: false,
+      terrainProvider: new Cesium.EllipsoidTerrainProvider(), baseLayer: false, skyBox: false, requestRenderMode: false
+    });
+  }
+  function applyMode(mode) {
+    if (viewer) {
+      while (viewer.imageryLayers.length > 0) {
+        viewer.imageryLayers.remove(viewer.imageryLayers.get(0));
+      }
+      if (mode === 'satellite') {
+        viewer.imageryLayers.addImageryProvider(provider(IMAGERY_URL));
+      } else if (mode === 'hybrid') {
+        viewer.imageryLayers.addImageryProvider(provider(IMAGERY_URL));
+        viewer.imageryLayers.addImageryProvider(provider(ROADS_URL));
+        viewer.imageryLayers.addImageryProvider(provider(LABELS_URL));
+      } else {
+        mode = 'streets';
+        viewer.imageryLayers.addImageryProvider(provider(STREETS_URL));
+      }
+    }
+    document.querySelectorAll('.map-btn').forEach(function (btn) {
+      var on = btn.getAttribute('data-mode') === mode;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    try { localStorage.setItem('brobuddy.map_mode', mode); } catch (e) {}
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'brobuddy:map_mode', mode: mode }, '*'); } catch (e) {}
+  }
+  var initialMode = q.get('mode');
+  if (!initialMode) {
+    try { initialMode = localStorage.getItem('brobuddy.map_mode'); } catch (e) {}
+  }
+  if (initialMode !== 'satellite' && initialMode !== 'hybrid') initialMode = 'streets';
+  applyMode(initialMode);
+  document.querySelectorAll('.map-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () { applyMode(this.getAttribute('data-mode')); });
+  });
+  if (!viewer) return;
+  var scene = viewer.scene;
+  scene.backgroundColor = Cesium.Color.fromCssColorString(bg);
+  scene.globe.baseColor = Cesium.Color.fromCssColorString(ocean);
+  scene.globe.enableLighting = false;
+  scene.globe.showGroundAtmosphere = true;
+  scene.skyAtmosphere.show = true;
+  scene.skyAtmosphere.brightnessShift = 0.2;
+  scene.fog.enabled = false;
+  viewer.clock.shouldAnimate = true;
+  var alt = 16000000;
+  if (D) {
+    var dLat = D.dLat - D.oLat, dLon = (D.dLon - D.oLon) * Math.cos((D.oLat + D.dLat) * Math.PI / 360);
+    var distKm = Math.hypot(dLat, dLon) * 111.32;
+    alt = Math.max(120000, Math.min(16000000, distKm * 3200));
+  }
+  scene.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(D ? (D.oLon + D.dLon) / 2 : 20, D ? (D.oLat + D.dLat) / 2 : 12, alt) });
+  if (window.ResizeObserver) new ResizeObserver(function () { viewer.resize(); }).observe(document.getElementById('m'));
+  var paused = false, t = 0;
+  function pause() { paused = true; clearTimeout(t); t = setTimeout(function () { paused = false; }, 8000); }
+  document.getElementById('m').addEventListener('pointerdown', pause, { passive: true });
+  document.getElementById('m').addEventListener('wheel', pause, { passive: true });
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    viewer.clock.onTick.addEventListener(function () {
+      if (paused) return;
+      var h = scene.camera.positionCartographic ? scene.camera.positionCartographic.height : 16000000;
+      if (h > 2000000) scene.camera.rotate(Cesium.Cartesian3.UNIT_Z, -0.00018);
+    });
+  }
+  if (!D) return;
+  var cyan = Cesium.Color.fromCssColorString('#38bdf8');
+  viewer.entities.add({ polyline: {
+    positions: Cesium.Cartesian3.fromDegreesArray([D.oLon, D.oLat, D.dLon, D.dLat]),
+    width: 3, material: cyan, arcType: Cesium.ArcType.GEODESIC } });
+  [[D.oLon, D.oLat, D.oName || 'HERE'], [D.dLon, D.dLat, D.dName || 'DEST']].forEach(function (p) {
+    viewer.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(p[0], p[1]),
+      point: { pixelSize: 10, color: cyan, outlineColor: Cesium.Color.WHITE, outlineWidth: 1.5 },
+      label: {
+        text: p[2],
+        font: '12px monospace',
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.BLACK,
+        outlineWidth: 3,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        pixelOffset: new Cesium.Cartesian2(0, -16)
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

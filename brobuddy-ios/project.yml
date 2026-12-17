@@ -1,0 +1,72 @@
+name: BroBuddyApp
+options:
+  bundleIdPrefix: com.jarvis.companion
+  deploymentTarget:
+    iOS: "16.4"
+  xcodeVersion: "15.0"
+settings:
+  base:
+    PRODUCT_BUNDLE_IDENTIFIER: com.jarvis.companion.ios
+    MARKETING_VERSION: 1.0.0
+    # Builds 11-14 are already in App Store Connect; build_appstore.sh overrides this with BUILD_NUMBER.
+    CURRENT_PROJECT_VERSION: 16
+    SWIFT_VERSION: 5.9
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  BroBuddyApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.4"
+    sources:
+      - path: BroBuddyApp
+        excludes:
+          - Info.plist
+          - BroBuddyApp.entitlements
+          - LaunchScreen.storyboard
+          # App Store 3.1.1: the payment QR is a macOS-only resource.
+          - Resources/momo_vietqr.jpg
+          # The desktop companion (3D page + GLB) is macOS-only.
+          - Resources/Companion3D
+          # Rendered BroBuddy stills and the menu-bar glyph are desktop-only art.
+          - Resources/Buddy3D
+          # The iPhone ships its own terms without the desktop plan prices and bank-transfer steps
+          # (iOSOnly/terms.md, its own version line; AppStoreReviewTests checks its sections).
+          - Resources/terms.md
+      - path: iOSOnly/terms.md
+      - path: Assets/Icons/App.xcassets
+    entitlements:
+      path: BroBuddyApp/BroBuddyApp.entitlements
+      properties:
+        com.apple.developer.applesignin:
+          - Default
+    settings:
+      base:
+        INFOPLIST_FILE: BroBuddyApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BroBuddyApp/BroBuddyApp.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        INFOPLIST_KEY_CFBundleDisplayName: BroBuddy
+        INFOPLIST_KEY_CFBundleName: BroBuddy
+    dependencies:
+      - sdk: MapKit.framework
+      - sdk: WebKit.framework
+      - framework: Vendor/whisper.xcframework
+        embed: true
+  BroBuddyAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.4"
+    sources:
+      - path: Tests/BroBuddyAppUITests
+    dependencies:
+      - target: BroBuddyApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jarvis.companion.ios.uitests
+        TEST_TARGET_NAME: BroBuddyApp
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO

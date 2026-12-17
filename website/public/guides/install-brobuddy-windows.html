@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to install BroBuddy on Windows 10 and 11</title>
+<meta name="description" content="Step-by-step guide to installing BroBuddy on 64-bit Windows 10 or 11: run BroBuddy-Setup.exe or one PowerShell command, with no administrator rights needed, then choose your AI.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://huy100408.github.io/jarvis-install/guides/install-brobuddy-windows.html">
+<link rel="alternate" hreflang="en" href="https://huy100408.github.io/jarvis-install/guides/install-brobuddy-windows.html">
+<link rel="alternate" hreflang="vi" href="https://huy100408.github.io/jarvis-install/vi/huong-dan-cai-dat.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BroBuddy">
+<meta property="og:title" content="How to install BroBuddy on Windows">
+<meta property="og:description" content="Install BroBuddy on Windows 10 or 11 without administrator rights.">
+<meta property="og:image" content="https://huy100408.github.io/jarvis-install/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": "How to install BroBuddy on Windows",
+  "step": [
+    {"@type": "HowToStep", "name": "Download", "text": "Download BroBuddy-Setup.exe from the BroBuddy site."},
+    {"@type": "HowToStep", "name": "Run the installer", "text": "Double-click it. If Windows shows 'Windows protected your PC', choose More info, then Run anyway. Or run irm https://huy100408.github.io/jarvis-install/install.ps1 | iex in PowerShell."},
+    {"@type": "HowToStep", "name": "Choose your AI", "text": "Open BroBuddy from the Start Menu and pick Claude Code, Codex, Ollama, LM Studio or your own API key in Settings."}
+  ]
+}
+</script>
+<meta name="theme-color" content="#F4F9FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1221" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/boot.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/brand/icon-96.png" width="34" height="34" alt="">BroBuddy</a>
+    <nav class="nav-links" aria-label="Guides">
+      <a href="install-brobuddy-mac.html">Mac guide</a>
+      <a href="../terms.html">Terms &amp; Privacy</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <a href="install-brobuddy-windows.html" aria-current="page" aria-label="English">EN</a>
+      <a href="../vi/huong-dan-cai-dat.html#windows" hreflang="vi" aria-label="Tiếng Việt">VI</a>
+    </div>
+    <a class="btn sm" href="../#download">Download</a>
+  </div>
+</header>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+
+<main id="main" class="doc">
+  <div class="wrap">
+    <p class="eyebrow">Guide · Windows</p>
+    <img class="doc-art" src="../assets/brand/typing.png" width="173" height="168" alt="">
+    <h1>How to install BroBuddy on Windows 10 and 11</h1>
+    <p class="lead">BroBuddy installs for your user account on 64-bit Windows 10 or 11, with no administrator rights. BroBuddy is free and open source, has no accounts, runs on your own AI, and asks before anything risky.</p>
+
+    <h2>Option A: the setup program</h2>
+    <ol>
+      <li>Download <a href="../downloads/BroBuddy-Setup.exe" download>BroBuddy-Setup.exe</a>.</li>
+      <li>Double-click it.</li>
+      <li>If Windows shows <strong>“Windows protected your PC”</strong>, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+      <li>Follow the steps. BroBuddy appears in the Start Menu and on your desktop.</li>
+    </ol>
+    <p>To check the file first, run the command below in PowerShell and compare the result with <code>exe_sha256</code> in <a href="../latest-windows.json">latest-windows.json</a>:</p>
+    <div class="cmd" data-copy><code>Get-FileHash "$HOME\Downloads\BroBuddy-Setup.exe" -Algorithm SHA256</code></div>
+
+    <h2>Option B: one PowerShell command</h2>
+    <p>Open PowerShell and paste:</p>
+    <div class="cmd" data-copy><code>irm https://huy100408.github.io/jarvis-install/install.ps1 | iex</code></div>
+    <p>It adds Python 3.12 if needed, checks the release signature and installs BroBuddy for your account. Prefer double-clicking? <a href="../downloads/Install-BroBuddy.cmd" download>Install-BroBuddy.cmd</a> does the same thing.</p>
+
+    <h2>Choose your AI and start</h2>
+    <ol>
+      <li>Open BroBuddy. It runs in its own window.</li>
+      <li>Choose your AI in Settings. BroBuddy has no accounts: it runs on the AI you already use. Pick <strong>Claude Code</strong> or <strong>Codex</strong> (their official command-line tools, with your own subscription), <strong>Ollama</strong> or <strong>LM Studio</strong> (models on your computer), or paste your own API key for an OpenAI-compatible or Anthropic-compatible service.</li>
+    </ol>
+    <div class="note"><p>Passwords, payments and destructive commands always pause BroBuddy and wait for your approval.</p></div>
+
+    <h2>Update or uninstall</h2>
+    <div class="cmd" data-copy><code>brobuddy update</code></div>
+    <div class="cmd" data-copy><code>brobuddy uninstall</code></div>
+    <p>You can also remove it from <strong>Settings, Apps, BroBuddy, Uninstall</strong>. Add <code>-KeepData</code> to the uninstall command to keep your settings. Without the <code>brobuddy</code> command:</p>
+    <div class="cmd" data-copy><code>irm https://huy100408.github.io/jarvis-install/uninstall.ps1 | iex</code></div>
+
+    <div class="cta">
+      <a class="btn" href="../downloads/BroBuddy-Setup.exe" download>Download for Windows</a>
+      <a class="btn ghost" href="install-brobuddy-mac.html">Installing on a Mac?</a>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="../">Home</a>
+      <a href="install-brobuddy-mac.html">Mac guide</a>
+      <a href="../vi/huong-dan-cai-dat.html" hreflang="vi">Hướng dẫn cài đặt</a>
+      <a href="../terms.html">Terms &amp; Privacy</a>
+      <a href="https://github.com/huy100408/brobuddy/issues">Feedback</a>
+    </nav>
+    <span>© 2026 Brian Nguyen</span>
+  </div>
+</footer>
+<script src="../assets/site.js" defer></script>
+<script src="../assets/terms-gate.js" defer></script>
+<script src="../assets/downloads.js" defer></script>
+</body>
+</html>

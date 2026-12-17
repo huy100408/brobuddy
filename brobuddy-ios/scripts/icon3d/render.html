@@ -1,0 +1,162 @@
+<!doctype html>
+<!-- Offline still renderer for BroBuddy.glb (driven by render.mjs; see generate_brobuddy_icons.py). -->
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:transparent}</style>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.VSMShadowMap;
+renderer.setClearColor(0x000000, 0);
+document.body.appendChild(renderer.domElement);
+
+// Studio: soft room environment, broad warm key (upper front-left), cool fill, warm/cool rims,
+// and an overhead "sun" that only matters for the contact shadow on the catcher plane.
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const hemi = new THREE.HemisphereLight(0xeaf3ff, 0xe6eefa, 0.5);
+const key = new THREE.DirectionalLight(0xfff6ec, 2.6); key.position.set(-3, 6, 5);
+const fill = new THREE.DirectionalLight(0xdbe9ff, 0.8); fill.position.set(5, 2.5, 5);
+const rim = new THREE.DirectionalLight(0xfff0dc, 3.5); rim.position.set(6, 3.5, -4);
+const rim2 = new THREE.DirectionalLight(0xffffff, 2.0); rim2.position.set(-6, 3.5, -4);
+const sun = new THREE.DirectionalLight(0xffffff, 0.5); sun.position.set(0, 10, 0.6);
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.radius = 30; sun.shadow.blurSamples = 32; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 25 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.22, color: 0x1b2a4a }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+scene.add(hemi, key, fill, rim, rim2, sun, ground);
+const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 100);
+
+let buddy, mixer, clips;
+const morphMeshes = [];
+const props = new Map([["OakDesk",[4,5,11]],["Footstool",[4,5,6,11]],["Notebook",[4]],["CodeStudio",[5]],["Frames",[5]],
+  ["Latte",[6,11]],["Aroma",[6]],["Cloud",[7]],["Duvet",[7]],["Eureka",[8]],["Kleenex",[10]],["Dew",[10]]]);
+
+// The body and mittens are low-poly (~900 / 1550 tris): their silhouettes show straight segments in
+// close-ups. For stills, bake the current skinned pose and Phong-tessellate it (Boubekeur & Alexa 2008):
+// each triangle splits into LEVEL^2, new points are pulled onto the vertex tangent planes, so outlines
+// curve. Edge points depend only on the edge's two vertices, so neighbours stay watertight.
+const SMOOTH = ["Marshmallow", "Mittens"], LEVEL = 5, ALPHA = 0.75;
+const proxies = [];
+function smoothBody() {
+  for (const p of proxies.splice(0)) p.removeFromParent();
+  for (const name of SMOOTH) {
+    const src = buddy.getObjectByName(name);
+    if (!src || !src.visible) continue;
+    const g = src.geometry, idx = g.index.array, pos = g.attributes.position, n = pos.count;
+    const P = new Float32Array(n * 3), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i); src.applyBoneTransform(i, v); v.toArray(P, i * 3); }
+    // Area-weighted normals averaged by position, so UV-seam duplicates share one normal (no creases).
+    const key = i => `${P[i * 3].toFixed(4)},${P[i * 3 + 1].toFixed(4)},${P[i * 3 + 2].toFixed(4)}`;
+    const acc = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let t = 0; t < idx.length; t += 3) {
+      a.fromArray(P, idx[t] * 3); b.fromArray(P, idx[t + 1] * 3); c.fromArray(P, idx[t + 2] * 3);
+      const f = new THREE.Vector3().crossVectors(c.clone().sub(b), a.clone().sub(b));
+      for (let k = 0; k < 3; k++) { const kk = key(idx[t + k]); acc.set(kk, (acc.get(kk) || new THREE.Vector3()).add(f)); }
+    }
+    const N = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) acc.get(key(i)).clone().normalize().toArray(N, i * 3);
+    const extra = Object.keys(g.attributes).filter(k => !["position", "normal", "skinIndex", "skinWeight"].includes(k));
+    const out = { position: [], normal: [] }; extra.forEach(k => out[k] = []);
+    const p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
+    const n0 = new THREE.Vector3(), n1 = new THREE.Vector3(), n2 = new THREE.Vector3();
+    const proj = (q, pi, ni) => q.clone().sub(ni.clone().multiplyScalar(q.clone().sub(pi).dot(ni)));
+    const emit = (ids, w) => {
+      p0.fromArray(P, ids[0] * 3); p1.fromArray(P, ids[1] * 3); p2.fromArray(P, ids[2] * 3);
+      n0.fromArray(N, ids[0] * 3); n1.fromArray(N, ids[1] * 3); n2.fromArray(N, ids[2] * 3);
+      const lin = p0.clone().multiplyScalar(w[0]).addScaledVector(p1, w[1]).addScaledVector(p2, w[2]);
+      const phong = proj(lin, p0, n0).multiplyScalar(w[0]).addScaledVector(proj(lin, p1, n1), w[1]).addScaledVector(proj(lin, p2, n2), w[2]);
+      lin.lerp(phong, ALPHA).toArray(out.position, out.position.length);
+      n0.clone().multiplyScalar(w[0]).addScaledVector(n1, w[1]).addScaledVector(n2, w[2]).normalize().toArray(out.normal, out.normal.length);
+      for (const k of extra) { const at = g.attributes[k];
+        for (let d = 0; d < at.itemSize; d++) out[k].push(w[0] * at.getComponent(ids[0], d) + w[1] * at.getComponent(ids[1], d) + w[2] * at.getComponent(ids[2], d)); }
+    };
+    const L = LEVEL;
+    for (let t = 0; t < idx.length; t += 3) {
+      const ids = [idx[t], idx[t + 1], idx[t + 2]];
+      const bary = (i, j) => [1 - (i + j) / L, i / L, j / L];
+      for (let i = 0; i < L; i++) for (let j = 0; j < L - i; j++) {
+        [bary(i, j), bary(i + 1, j), bary(i, j + 1)].forEach(w => emit(ids, w));
+        if (i + j < L - 1) [bary(i + 1, j), bary(i + 1, j + 1), bary(i, j + 1)].forEach(w => emit(ids, w));
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(out.position, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(out.normal, 3));
+    for (const k of extra) geo.setAttribute(k, new THREE.Float32BufferAttribute(out[k], g.attributes[k].itemSize));
+    const mesh = new THREE.Mesh(geo, src.material);
+    mesh.position.copy(src.position); mesh.quaternion.copy(src.quaternion); mesh.scale.copy(src.scale);
+    mesh.castShadow = true; mesh.frustumCulled = false;
+    src.parent.add(mesh); proxies.push(mesh);
+    src.visible = false;
+  }
+  buddy.updateMatrixWorld(true);
+}
+
+window.api = {
+  async load() {
+    const draco = new DRACOLoader().setDecoderPath("./three/examples/jsm/libs/draco/gltf/");
+    const asset = await new GLTFLoader().setDRACOLoader(draco).loadAsync("./BroBuddy.glb");
+    buddy = asset.scene; scene.add(buddy);
+    mixer = new THREE.AnimationMixer(buddy);
+    clips = new Map(asset.animations.map(c => [c.name, c]));
+    buddy.traverse(n => {
+      if (!n.isMesh) return;
+      n.frustumCulled = false; n.castShadow = true;
+      if (n.morphTargetDictionary) morphMeshes.push(n);
+    });
+  },
+  // Clip at time t, face overrides (morph name -> weight, applied after the mixer), extra hidden nodes.
+  pose(name, t, morphs, hide) {
+    const num = Number(name.slice(0, 2));
+    mixer.stopAllAction();
+    buddy.traverse(n => { if (n.isMesh) n.visible = true; });
+    for (const [node, en] of props) buddy.getObjectByName(node).visible = en.includes(num);
+    for (const h of hide) buddy.getObjectByName(h).visible = false;
+    mixer.clipAction(clips.get(name)).reset().play(); mixer.setTime(t);
+    for (const m of morphMeshes) for (const [k, v] of Object.entries(morphs)) {
+      const i = m.morphTargetDictionary[k]; if (i !== undefined) m.morphTargetInfluences[i] = v;
+    }
+  },
+  render(o) {
+    const { w, h, fov = 11, rotY = 0, exposure = 0.72, ground: onGround = false, rimBoost = 1 } = o;
+    rim.intensity = 3.5 * rimBoost; rim2.intensity = 2.0 * rimBoost;
+    renderer.setSize(w, h, false);
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = exposure;
+    scene.environmentIntensity = 0.5;
+    ground.visible = onGround; sun.castShadow = onGround;
+    buddy.rotation.y = rotY; buddy.updateMatrixWorld(true);
+    let P = o.pos, T = o.target;
+    if (o.fit) { // frame the listed nodes' posed bounds (skinning applied)
+      const bb = new THREE.Box3(), p = new THREE.Vector3();
+      for (const r of o.fit.names.map(n => buddy.getObjectByName(n))) r.traverse(n => {
+        if (!n.isMesh || !n.visible) return;
+        const pa = n.geometry.attributes.position;
+        for (let i = 0; i < pa.count; i += 2) {
+          p.fromBufferAttribute(pa, i); if (n.isSkinnedMesh) n.applyBoneTransform(i, p); bb.expandByPoint(p.applyMatrix4(n.matrixWorld));
+        }
+      });
+      const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+      const half = Math.max(sz.x * h / w, sz.y) / 2 * (1 + o.fit.pad);
+      c.y += o.fit.shiftY * sz.y;
+      const dir = new THREE.Vector3(0, o.fit.elev, 1).normalize();
+      P = c.clone().addScaledVector(dir, half / Math.tan(THREE.MathUtils.degToRad(fov / 2)) + sz.z / 2).toArray(); T = c.toArray();
+    }
+    smoothBody(); // after framing, which reads the skinned originals
+    camera.fov = fov; camera.aspect = w / h; camera.position.fromArray(P); camera.lookAt(new THREE.Vector3().fromArray(T)); camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    return renderer.domElement.toDataURL("image/png");
+  }
+};
+</script>
+</body></html>
