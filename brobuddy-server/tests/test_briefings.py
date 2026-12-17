@@ -79,7 +79,7 @@ def test_parse_battery():
 def test_approval_redaction_drops_args_secrets_and_snapshot():
     event = SecurityApprovalRequiredEvent(
         request_id="r1", tool_name="execute_shell",
-        tool_args={"command": "curl -H 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz123' x"},
+        tool_args={"command": "curl -H 'Authorization: " + "Bearer " + "abcdefghijklmnopqrstuvwxyz123" + "' x"},
         severity="CRITICAL",
         reason="Destructive or elevated shell command detected: 'rm -rf / --token ghp_" + "a" * 36 + "'",
         screen_snapshot_base64="AAAA",

@@ -112,8 +112,11 @@ struct CompanionHitMask: Equatable {
     static let standing: CompanionHitMask = {
         let n = 32
         return CompanionHitMask(n: n, bits: (0..<n * n).map { i in
-            let x = (CGFloat(i % n) + 0.5) / CGFloat(n) - 0.5, y = (CGFloat(i / n) + 0.5) / CGFloat(n) - 0.52
-            return (x / 0.2) * (x / 0.2) + (y / 0.34) * (y / 0.34) <= 1
+            let size = CGFloat(n)
+            let x: CGFloat = (CGFloat(i % n) + 0.5) / size - 0.5
+            let y: CGFloat = (CGFloat(i / n) + 0.5) / size - 0.52
+            let dx: CGFloat = x / 0.2, dy: CGFloat = y / 0.34
+            return dx * dx + dy * dy <= 1
         })
     }()
 }
