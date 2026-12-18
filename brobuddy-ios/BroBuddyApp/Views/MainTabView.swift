@@ -35,15 +35,12 @@ public struct MainTabView: View {
     }
 
     private let apiClient = BroBuddyAPIClient()
-    #if os(macOS)
     static let lightThemeMigrationKey = "buddy.redesign.lightTheme.v1"
-    #endif
 
     public init() {
         var loadedSettings = KeychainHelper.loadConnectionSettings()
         PairingStore.applyIfValid(to: &loadedSettings)
-        #if os(macOS)
-        // The redesigned desktop app opens in the light "porcelain sky" theme once; the user's
+        // The redesigned app (Mac and iPhone) opens in the light "porcelain sky" theme once; the user's
         // later choice in Settings → Appearance (light / dark twilight) is kept from then on.
         if !UserDefaults.standard.bool(forKey: Self.lightThemeMigrationKey) {
             UserDefaults.standard.set(true, forKey: Self.lightThemeMigrationKey)
@@ -52,10 +49,16 @@ public struct MainTabView: View {
                 KeychainHelper.saveConnectionSettings(loadedSettings)
             }
         }
+        #if DEBUG
+        if let look = ScreenshotDemo.appearance { loadedSettings.appearance = look }
         #endif
         _settings = State(initialValue: loadedSettings)
         // Pairing is optional everywhere: Mac hosts it in Settings, the phone offers it as an action.
+        #if DEBUG
+        _showPairing = State(initialValue: ScreenshotDemo.tab == "pairing")
+        #else
         _showPairing = State(initialValue: false)
+        #endif
         #if os(macOS)
         let session = DesktopSessionServices.shared
         _audioPlayer = StateObject(wrappedValue: session.audioPlayer)
@@ -138,14 +141,10 @@ public struct MainTabView: View {
 
     public var body: some View {
         ZStack {
-            #if os(macOS)
-            // Sunlit porcelain sky (light) / twilight (dark) behind every desktop screen.
+            // Sunlit porcelain sky (light) / twilight (dark) behind every screen.
             BuddySkyBackground()
 
             tabContent
-            #else
-            tabContent
-            #endif
 
             // Global High-Priority HITL Security Gatekeeper Modal
             if let approvalRequest = agentClient.activeApprovalModal {
@@ -179,7 +178,7 @@ public struct MainTabView: View {
 
             // Cinematic App Startup Sequence
             if showStartup && !showHonorificOnboarding {
-                let savedHonorific = UserDefaults.standard.string(forKey: "jarvis.honorific") ?? "Sir"
+                let savedHonorific = BuddyGreeting.englishName()
                 BroBuddyStartupView(
                     audioPlayer: audioPlayer,
                     serverManager: serverManager,
@@ -196,6 +195,9 @@ public struct MainTabView: View {
             }
         }
         .preferredColorScheme(settings.isLightAppearance ? .light : .dark)
+        #if os(iOS)
+        .fontDesign(.rounded) // the iPhone speaks SF Pro Rounded everywhere, like the Mac's Buddy type
+        #endif
         .task {
             #if os(macOS)
             if showHonorificOnboarding { _ = await serverManager.ensureServerRunning(settings: settings) }
@@ -285,57 +287,7 @@ public struct MainTabView: View {
             )
             #endif
         }
-        #if os(iOS)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !needsSignIn && !showStartup {
-                modePill
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, 4)
-            }
-        }
-        #endif
     }
-
-    #if os(iOS)
-    /// Says where messages go and opens the optional computer link.
-    private var modePill: some View {
-        let linked = agentClient.macLinked
-        let paired = PairingStore.isPairedValid()
-        let label: String
-        let icon: String
-        let tint: Color
-        if linked {
-            label = "CONNECTED TO \(settings.host.uppercased())"
-            icon = "desktopcomputer"
-            tint = BroBuddyTheme.emeraldReady
-        } else if paired {
-            label = "ON THIS PHONE  /  COMPUTER OFFLINE"
-            icon = "iphone"
-            tint = BroBuddyTheme.amberWarning
-        } else {
-            label = "ON THIS PHONE  /  CONNECT TO YOUR COMPUTER"
-            icon = "iphone"
-            tint = BroBuddyTheme.cyanPrimary
-        }
-        return Button { showPairing = true } label: {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                Text(label)
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .foregroundColor(tint)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.black.opacity(0.85))
-            .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(tint.opacity(0.5), lineWidth: 1))
-        }
-        .padding(.top, 2)
-        .accessibilityLabel(linked ? "Connected to your computer" : "On this phone. Connect to your computer")
-    }
-    #endif
 
     private func reconnectAllChannels() {
         guard !showHonorificOnboarding else { return }

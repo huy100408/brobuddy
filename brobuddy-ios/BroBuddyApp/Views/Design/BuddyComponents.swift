@@ -1,4 +1,3 @@
-#if os(macOS)
 import SwiftUI
 
 // Reusable BroBuddy building blocks. Feature screens may use any of these.
@@ -369,4 +368,3 @@ struct BuddyEyebrow: View {
             .foregroundStyle(Buddy.inkFaint)
     }
 }
-#endif

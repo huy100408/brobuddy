@@ -25,7 +25,7 @@ struct OnboardingView: View {
     }
     private var titles: [String] {
         language.isVietnamese
-            ? ["Trang bị cho BroBuddy", "Chọn quyền truy cập", "Fish Audio", "Composio"]
+            ? ["Làm quen với BroBuddy", "Chọn quyền truy cập", "Fish Audio", "Composio"]
             : ["Make BroBuddy yours", "Choose your permissions", "Fish Audio", "Composio"]
     }
     private var stepLabel: String {
@@ -44,23 +44,19 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack(spacing: 10) {
-                        #if os(macOS)
-                        BuddyMascot(pose: [BuddyPose.normal, .working, .coffee, .success][min(step, 3)], size: 48).accessibilityHidden(true)
-                        Text("BroBuddy").font(Buddy.display(18)).foregroundStyle(Buddy.ink)
-                        #else
-                        Image(systemName: "waveform.circle.fill").font(.title2).accessibilityHidden(true)
-                        Text("BroBuddy").font(.caption.bold()).tracking(2)
-                        #endif
+                        BuddyMascot(pose: [BuddyPose.normal, .working, .coffee, .success][min(step, 3)], size: 52,
+                                    animated: false, portrait: true).accessibilityHidden(true)
+                        Text("BroBuddy").font(Buddy.display(20)).foregroundStyle(Buddy.ink)
                         Spacer()
-                        Text(stepLabel).font(.caption.monospacedDigit())
+                        Text(stepLabel).font(Buddy.text(13, .bold).monospacedDigit()).foregroundStyle(Buddy.accentInk)
                     }
                     .id("setup-header")
-                    .foregroundStyle(BroBuddyTheme.cyanPrimary)
-                    ProgressView(value: Double(step + 1), total: 4).animation(motion, value: step)
+                    BuddyProgressBar(fraction: Double(step + 1) / 4).frame(height: 8)
+                        .accessibilityElement().accessibilityLabel(stepLabel)
                     VStack(alignment: .leading, spacing: 20) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(titles[step]).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                            Text(subtitles[step]).foregroundStyle(.secondary)
+                            Text(titles[step]).font(Buddy.display(30)).foregroundStyle(Buddy.ink).accessibilityAddTraits(.isHeader)
+                            Text(subtitles[step]).font(Buddy.text(16)).foregroundStyle(Buddy.inkSoft)
                         }
                         Group {
                             if step == 0 { profile }
@@ -70,9 +66,9 @@ struct OnboardingView: View {
                                     .setupPanel()
                             } else {
                                 VStack(alignment: .leading, spacing: 16) {
-                                    Text("These integrations run on your computer. Connect your computer in Settings to add local keys. No key is requested or changed on this phone.")
+                                    Text(language.isVietnamese ? "Các tích hợp này chạy trên máy tính của bạn. Kết nối máy tính trong Cài đặt để thêm khóa. iPhone này không hỏi hay đổi khóa nào." : "These integrations run on your computer. Connect your computer in Settings to add local keys. No key is requested or changed on this phone.")
                                     Button { advance() } label: {
-                                        Text("Continue without computer integration").setupPrimaryLabel()
+                                        Text(language.isVietnamese ? "Tiếp tục không cần máy tính" : "Continue without computer integration").setupPrimaryLabel()
                                     }.setupPrimaryAction(enabled: true)
                                 }.setupPanel()
                             }
@@ -83,12 +79,13 @@ struct OnboardingView: View {
                                     if step == 0 { Task { await saveProfile() } }
                                     else { advance() }
                                 } label: {
-                                    Text(step == 1 ? "Continue with current permissions" : "Continue").setupPrimaryLabel()
+                                    Text(step == 1 ? (language.isVietnamese ? "Tiếp tục với quyền hiện tại" : "Continue with current permissions") : (language.isVietnamese ? "Tiếp tục" : "Continue")).setupPrimaryLabel()
                                 }.setupPrimaryAction(enabled: !saving && (step != 0 || OnboardingState.validName(name)))
                             }
                             if step > 0 {
                                 Button { withAnimation(motion) { step -= 1 } } label: {
-                                    Text("Back").frame(maxWidth: .infinity, minHeight: 44)
+                                    Text(language.isVietnamese ? "Quay lại" : "Back").font(Buddy.text(16, .bold)).foregroundStyle(Buddy.accentInk)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
                                 }.buttonStyle(.plain).disabled(step >= 2 && integrations.busy)
                             }
                         }.modifier(SetupEntrance(delay: 0.08))
@@ -105,18 +102,13 @@ struct OnboardingView: View {
             #endif
             .onChange(of: step) { _ in scroll.scrollTo("setup-header", anchor: .top) }
         }
-        #if os(macOS)
         .background(BuddySkyBackground())
         .foregroundStyle(Buddy.ink)
         .tint(Buddy.accent)
-        #else
-        .background(BroBuddyTheme.backgroundDeep)
-        .foregroundStyle(BroBuddyTheme.textPrimary)
-        .tint(BroBuddyTheme.cyanPrimary)
-        #endif
+        .fontDesign(.rounded)
         .interactiveDismissDisabled()
         .task {
-            if language.isVietnamese && ["Sir", "Ma'am"].contains(address) { address = "Name only" }
+            if ["Sir", "Ma'am"].contains(address) { address = "Name only" } // legacy titles are not offered any more
             await permissions.refresh(settings: settings)
             if computerAvailable { await integrations.refresh(settings: settings) }
         }
@@ -127,8 +119,8 @@ struct OnboardingView: View {
 
     private var profile: some View {
         VStack(alignment: .leading, spacing: 16) {
-            LabeledContent("Language") {
-                Picker("Language", selection: language.binding) {
+            LabeledContent(language.isVietnamese ? "Ngôn ngữ" : "Language") {
+                Picker(language.isVietnamese ? "Ngôn ngữ" : "Language", selection: language.binding) {
                     Text("English").tag("en")
                     Text("Tiếng Việt").tag("vi")
                 }
@@ -137,23 +129,18 @@ struct OnboardingView: View {
             Divider()
             Text(language.isVietnamese ? "Tên của bạn" : "Preferred name").font(.headline)
             TextField("", text: $name, prompt: Text(language.isVietnamese ? "Tên của bạn" : "Preferred name")
-                .foregroundColor(BroBuddyTheme.textPrimary.opacity(0.55)))
+                .foregroundColor(Buddy.inkFaint))
                 .accessibilityLabel(language.isVietnamese ? "Tên của bạn" : "Preferred name")
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: 44)
+                .phoneField()
                 #if os(iOS)
                 .setupInput()
                 #endif
-            Text("Use letters, spaces, apostrophes or hyphens (up to 28 characters).")
+            Text(language.isVietnamese ? "Dùng chữ cái, khoảng trắng, dấu nháy hoặc gạch nối (tối đa 28 ký tự)." : "Use letters, spaces, apostrophes or hyphens (up to 28 characters).")
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
-            LabeledContent("Form of address") {
-                Picker("Form of address", selection: $address) {
-                    Text("Use my name").tag("Name only")
-                    if !language.isVietnamese {
-                        Text("Sir").tag("Sir")
-                        Text("Ma'am").tag("Ma'am")
-                    }
+            LabeledContent(language.isVietnamese ? "Cách xưng hô" : "Form of address") {
+                Picker(language.isVietnamese ? "Cách xưng hô" : "Form of address", selection: $address) {
+                    Text(language.isVietnamese ? "Gọi tên tôi" : "Use my name").tag("Name only")
                     if language.isVietnamese {
                         Text("Anh + tên").tag("Anh")
                         Text("Chị + tên").tag("Chị")
@@ -162,13 +149,15 @@ struct OnboardingView: View {
                 }
                 .labelsHidden()
             }.frame(minHeight: 44)
-            LabeledContent("Pronouns (optional)") {
-                Picker("Pronouns (optional)", selection: $pronouns) {
-                    ForEach(["Prefer not to say", "they/them", "she/her", "he/him"], id: \.self) { Text($0) }
+            LabeledContent(language.isVietnamese ? "Đại từ (không bắt buộc)" : "Pronouns (optional)") {
+                Picker(language.isVietnamese ? "Đại từ (không bắt buộc)" : "Pronouns (optional)", selection: $pronouns) {
+                    ForEach(["Prefer not to say", "they/them", "she/her", "he/him"], id: \.self) {
+                        Text(language.isVietnamese && $0 == "Prefer not to say" ? "Không muốn nói" : $0)
+                    }
                 }
                 .labelsHidden()
             }.frame(minHeight: 44)
-            if !profileError.isEmpty { Text(profileError).foregroundStyle(BroBuddyTheme.amberWarning) }
+            if !profileError.isEmpty { Text(profileError).foregroundStyle(Buddy.coral) }
         }
         .pickerStyle(.menu)
         .controlSize(.large)
@@ -179,7 +168,7 @@ struct OnboardingView: View {
     private var permissionRows: some View {
         VStack(alignment: .leading, spacing: 16) {
             #if os(iOS)
-            Text("Each permission is optional. Grant only what you want to use: the microphone and speech recognition for talking to BroBuddy, and notifications for approval alerts. You can change them later in iOS Settings.")
+            Text(language.isVietnamese ? "Mỗi quyền đều không bắt buộc. Chỉ cấp những gì bạn muốn dùng: micro và nhận dạng giọng nói để nói chuyện với BroBuddy, thông báo để nhận lời nhắc cần đồng ý. Bạn có thể đổi sau trong Cài đặt iOS." : "Each permission is optional. Grant only what you want to use: the microphone and speech recognition for talking to BroBuddy, and notifications for approval alerts. You can change them later in iOS Settings.")
                 .font(.callout).foregroundStyle(.secondary)
             #else
             Text("Each permission is optional. Grant only what you want to use. Calendar and Reminders here apply to this app; computer tools may also request access for the server process.")
@@ -216,7 +205,7 @@ struct OnboardingView: View {
             }
             #endif
             Button { Task { await permissions.refresh(settings: settings) } } label: {
-                Label("Refresh permission status", systemImage: "arrow.clockwise").frame(minHeight: 44)
+                Label(language.isVietnamese ? "Kiểm tra lại quyền" : "Refresh permission status", systemImage: "arrow.clockwise").frame(minHeight: 44)
             }
         }
     }
@@ -264,6 +253,8 @@ struct OnboardingIntegrationCard: View {
     @State private var confirmDisable = false
 
     private var title: String { provider == "fish" ? "Fish Audio" : "Composio" }
+    private var vi: Bool { UserDefaults.standard.string(forKey: "jarvis.appLanguage") == "vi" }
+    private func tx(_ en: String, _ vn: String) -> String { vi ? vn : en }
     private var isPhoneSetup: Bool {
         #if os(iOS)
         return onContinue != nil
@@ -274,35 +265,38 @@ struct OnboardingIntegrationCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(provider == "fish" ? "Use your saved Fish voice for greetings and replies." : "Connect tools from your accounts through Composio.")
+            Text(provider == "fish" ? tx("Use your saved Fish voice for greetings and replies.", "Dùng giọng Fish đã lưu để chào và trả lời.")
+                                    : tx("Connect tools from your accounts through Composio.", "Kết nối công cụ từ các tài khoản của bạn qua Composio."))
             if isPhoneSetup {
                 Text(provider == "fish"
-                     ? "You can finish setup without a key. Fish Audio can restore from your account after Google sign-in. This optional card manages the paired computer, not this phone."
-                     : "Computer integrations are optional. You can add them later in Settings.")
+                     ? tx("You can finish setup without a key. Fish Audio can restore from your account after Google sign-in. This optional card manages the paired computer, not this phone.",
+                          "Bạn có thể xong thiết lập mà không cần khóa. Fish Audio có thể khôi phục từ tài khoản sau khi đăng nhập Google. Thẻ này quản lý máy tính đã ghép, không phải iPhone.")
+                     : tx("Computer integrations are optional. You can add them later in Settings.", "Tích hợp máy tính không bắt buộc. Bạn có thể thêm sau trong Cài đặt."))
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 #if os(macOS)
                 Text("Keys stay in this Mac's Keychain. Validation sends this key only to \(provider == "fish" ? "Fish Audio" : "Composio").")
                     .font(.callout).foregroundStyle(.secondary)
                 #else
-                Text("Keys are saved in your computer's local Keychain. When you are signed in, the Fish Audio key is also stored encrypted in your BroBuddy account so your other devices get it; Composio keys stay on this computer. Validation sends this key only to \(provider == "fish" ? "Fish Audio" : "Composio").")
+                Text(tx("Keys are saved in your computer's local Keychain. When you are signed in, the Fish Audio key is also stored encrypted in your BroBuddy account so your other devices get it; Composio keys stay on this computer. Validation sends this key only to \(title).",
+                        "Khóa được lưu trong Keychain của máy tính. Khi bạn đăng nhập, khóa Fish Audio cũng được mã hóa trong tài khoản BroBuddy để các thiết bị khác dùng; khóa Composio ở lại trên máy tính. Khi kiểm tra, khóa chỉ được gửi tới \(title)."))
                     .font(.callout).foregroundStyle(.secondary)
                 #endif
             }
             if let status = model.status(for: provider) {
-                Text(status.configured ? "Configured · \(status.hint)" : "Not set up — Add key")
+                Text(status.configured ? tx("Set up · \(status.hint)", "Đã thiết lập · \(status.hint)") : tx("Not set up yet", "Chưa thiết lập"))
                     .font(.callout.bold())
-            } else { Text("Status unavailable").foregroundStyle(.secondary) }
-            Text("\(title) API key").font(.headline)
-            SecureField("Paste API key", text: $key)
+            } else { Text(tx("Status unavailable", "Chưa xem được trạng thái")).foregroundStyle(.secondary) }
+            Text(tx("\(title) API key", "Khóa API \(title)")).font(.headline)
+            SecureField(tx("Paste API key", "Dán khóa API"), text: $key)
                 .textFieldStyle(.roundedBorder)
                 .frame(minHeight: 44)
                 #if os(iOS)
                 .setupInput()
                 #endif
                 .autocorrectionDisabled()
-            if !model.error.isEmpty { Text(model.error).foregroundStyle(BroBuddyTheme.amberWarning) }
-            if model.busy { ProgressView("Checking local integration…") }
+            if !model.error.isEmpty { Text(model.error).foregroundStyle(Buddy.coral) }
+            if model.busy { ProgressView(tx("Checking…", "Đang kiểm tra…")) }
             VStack(spacing: 8) {
                 Button {
                     Task {
@@ -310,14 +304,14 @@ struct OnboardingIntegrationCard: View {
                         key = ""
                         if await model.change(provider, key: draft, settings: settings) { onContinue?() }
                     }
-                } label: { Text("Validate & save").setupPrimaryLabel() }
+                } label: { Text(tx("Check and save", "Kiểm tra và lưu")).setupPrimaryLabel() }
                 .setupPrimaryAction(enabled: !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.busy)
                 if onContinue != nil {
                     if model.status(for: provider)?.configured == true {
-                        Button("Keep saved key") { key = ""; onContinue?() }.disabled(model.busy)
+                        Button(tx("Keep saved key", "Giữ khóa đã lưu")) { key = ""; onContinue?() }.disabled(model.busy)
                     }
                     #if os(iOS)
-                    Button("Skip for now") {
+                    Button(tx("Skip for now", "Để sau")) {
                         key = ""
                         Task {
                             if await model.skipSetup(provider, settings: settings, onPhone: true) { onContinue?() }
@@ -328,12 +322,12 @@ struct OnboardingIntegrationCard: View {
                     Button("Skip — disable") { confirmDisable = true }.disabled(model.busy)
                     #endif
                 } else {
-                    Button("Clear & disable", role: .destructive) { confirmDisable = true }
+                    Button(tx("Clear and turn off", "Xóa và tắt"), role: .destructive) { confirmDisable = true }
                         .disabled(model.busy || model.status(for: provider)?.configured != true)
                 }
             }.buttonStyle(.bordered).controlSize(.large)
             Button { Task { await model.refresh(settings: settings) } } label: {
-                Label("Refresh status", systemImage: "arrow.clockwise").frame(minHeight: 44)
+                Label(tx("Refresh status", "Làm mới trạng thái"), systemImage: "arrow.clockwise").frame(minHeight: 44)
             }.disabled(model.busy)
         }
         .confirmationDialog("Disable \(title)?", isPresented: $confirmDisable, titleVisibility: .visible) {
@@ -374,16 +368,11 @@ struct OnboardingIntegrationCard: View {
 
 extension View {
     func setupPanel() -> some View {
-        #if os(macOS)
-        padding(18).frame(maxWidth: .infinity, alignment: .leading).buddySurface()
-        #else
-        padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(BroBuddyTheme.backgroundElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        #endif
+        padding(PhoneLook.on ? 16 : 18).frame(maxWidth: .infinity, alignment: .leading).buddySurface(radius: PhoneLook.on ? 22 : Buddy.radius)
     }
 
     func setupPrimaryLabel() -> some View {
-        font(.headline).foregroundStyle(BroBuddyTheme.onAccent).frame(maxWidth: .infinity, minHeight: 44)
+        font(Buddy.text(17, .bold)).frame(maxWidth: .infinity, minHeight: 50)
     }
 
     /// Primary action of a setup step. Unlike `.borderedProminent`, the label keeps a
@@ -396,24 +385,14 @@ extension View {
 struct SetupPrimaryButtonStyle: ButtonStyle {
     let enabled: Bool
     func makeBody(configuration: Configuration) -> some View {
-        #if os(macOS)
+        // Disabled keeps a readable label (the soft fill, not a dimmed label, shows the state).
         configuration.label
-            .font(Buddy.text(15, .bold))
-            .foregroundStyle(enabled ? Color.white : Buddy.ink.opacity(0.9))
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Capsule().fill(enabled ? Buddy.accentStrong.opacity(configuration.isPressed ? 0.85 : 1) : Buddy.surfaceSoft)
+            .font(Buddy.text(PhoneLook.on ? 17 : 15, .bold))
+            .foregroundStyle(enabled ? Color.white : Buddy.ink.opacity(PhoneLook.on ? 0.8 : 0.9))
+            .frame(maxWidth: .infinity, minHeight: PhoneLook.on ? 50 : 44)
+            .background(Capsule().fill(enabled ? Buddy.accentStrong.opacity(configuration.isPressed ? 0.85 : 1)
+                                               : (PhoneLook.on ? Buddy.accent.opacity(0.4) : Buddy.surfaceSoft))
                 .shadow(color: enabled ? Buddy.accent.opacity(0.3) : .clear, radius: 10, y: 4))
-        #else
-        configuration.label
-            .font(.headline)
-            // Disabled keeps a bright label (the faint fill, not a dimmed label, shows the state).
-            .foregroundStyle(enabled ? BroBuddyTheme.onAccent : BroBuddyTheme.textPrimary.opacity(0.92))
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(
-                enabled ? (configuration.isPressed ? BroBuddyTheme.cyanPrimary.opacity(0.85) : BroBuddyTheme.cyanPrimary)
-                        : BroBuddyTheme.backgroundElevated,
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        #endif
     }
 }
 

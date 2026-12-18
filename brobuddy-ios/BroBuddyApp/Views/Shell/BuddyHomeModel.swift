@@ -1,4 +1,3 @@
-#if os(macOS)
 import SwiftUI
 
 /// What BroBuddy is doing right now, as the mascot shows it.
@@ -37,8 +36,9 @@ enum BuddyMood: Equatable {
     }
 
     func caption(vi: Bool) -> String {
+        let you = BuddyAddress.you()
         switch self {
-        case .idle: return vi ? "Sẵn sàng giúp bạn!" : "Ready when you are!"
+        case .idle: return vi ? "Sẵn sàng giúp \(you)!" : "Ready when you are!"
         case .listening: return vi ? "Đang nghe nè…" : "I'm all ears…"
         case .thinking: return vi ? "Đang nghĩ chút…" : "Hmm, let me think…"
         case .acting: return vi ? "Đang làm đây!" : "On it!"
@@ -47,7 +47,19 @@ enum BuddyMood: Equatable {
         case .error: return vi ? "Ối, có gì đó trục trặc." : "Oops, that didn't work."
         case .sleepy: return vi ? "Khuya rồi… BroBuddy vẫn ở đây." : "It's late… but I'm still here."
         case .offline: return vi ? "Chưa kết nối được máy chủ." : "I can't reach my server yet."
-        case .approval: return vi ? "Cần bạn đồng ý trước đã!" : "I need your OK first!"
+        case .approval: return vi ? "Cần \(you) đồng ý trước đã!" : "I need your OK first!"
+        }
+    }
+}
+
+/// The Vietnamese pronoun for "you" in BroBuddy's own lines: the one the user picked in setup
+/// ("Anh Huy" → "anh"), else the neutral "bạn", so a greeting and a caption never mix the two.
+enum BuddyAddress {
+    static func you(defaults: UserDefaults = .standard) -> String {
+        switch ProfilePreferences.normalizedViPrefix(defaults.string(forKey: ProfilePreferences.viAddressPrefixKey)) {
+        case "Anh": return "anh"
+        case "Chị": return "chị"
+        default: return "bạn"
         }
     }
 }
@@ -59,7 +71,11 @@ enum BuddyGreeting {
         let saved = ProfilePreferences.validatedName(defaults.string(forKey: ProfilePreferences.userNameKey))
         let name: String
         if vi {
-            name = ProfilePreferences.vietnameseAddress(name: saved, prefix: defaults.string(forKey: ProfilePreferences.viAddressPrefixKey)) ?? ""
+            // Mid-sentence the pronoun is lowercase: "Chào buổi chiều, anh Huy!"
+            let address = ProfilePreferences.vietnameseAddress(name: saved, prefix: defaults.string(forKey: ProfilePreferences.viAddressPrefixKey)) ?? ""
+            let prefix = ProfilePreferences.normalizedViPrefix(defaults.string(forKey: ProfilePreferences.viAddressPrefixKey))
+            name = prefix.isEmpty ? address : address.replacingOccurrences(of: prefix + " ", with: prefix.lowercased() + " ",
+                                                                             options: .anchored)
         } else {
             name = englishName(defaults: defaults)
         }
@@ -156,4 +172,3 @@ enum BuddyMarkdown {
         return .image(url, alt: String(line[line.index(line.startIndex, offsetBy: 2)..<mid.lowerBound]))
     }
 }
-#endif

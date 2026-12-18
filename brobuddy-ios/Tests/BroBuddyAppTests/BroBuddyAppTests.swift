@@ -312,7 +312,7 @@ final class BroBuddyAppTests: XCTestCase {
         XCTAssertEqual(store.themeAccent.rawValue, "emerald")
         XCTAssertEqual(BroBuddyThemeAccent(rawValue: "cyan")?.displayName, "Porcelain Sky")
         #else
-        XCTAssertEqual(store.themeAccent.displayName, "Matrix Emerald")
+        XCTAssertEqual(store.themeAccent.displayName, "Mint")
         #endif
 
         store.avatarSymbol = "brain.head.profile"

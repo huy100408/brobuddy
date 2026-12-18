@@ -1,6 +1,9 @@
-#if os(macOS)
 import SwiftUI
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 
 // Shared contract for the BroBuddy desktop redesign.
 // Owner of visuals: the shell/design agent may restyle everything inside these types,
@@ -41,8 +44,16 @@ enum Buddy {
     /// Accent-coloured small text: the AA shade by day; at twilight the deep shade is unreadable on navy,
     /// so it lifts toward white instead (tags like `bash`, eyebrows, counters).
     static var accentInk: Color {
+        #if os(macOS)
         let day = NSColor(accentStrong), night = NSColor(accent).blended(withFraction: 0.5, of: .white) ?? NSColor(accent)
         return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? night : day })
+        #else
+        let day = UIColor(accentStrong), base = UIColor(accent)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        base.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let night = UIColor(red: (r + 1) / 2, green: (g + 1) / 2, blue: (b + 1) / 2, alpha: a)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? night : day })
+        #endif
     }
     static let mint = adaptive(0x1FA971, 0x5EDCA4)
     static let sun = adaptive(0xF59E0B, 0xFFC857)
@@ -69,11 +80,19 @@ enum Buddy {
             (CGFloat((hex >> 16) & 255) / 255, CGFloat((hex >> 8) & 255) / 255, CGFloat(hex & 255) / 255)
         }
         let l = rgb(light), d = rgb(dark)
+        #if os(macOS)
         return Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let c = isDark ? d : l
             return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: isDark ? (darkAlpha ?? alpha) : alpha)
         })
+        #else
+        return Color(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let c = isDark ? d : l
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: isDark ? (darkAlpha ?? alpha) : alpha)
+        })
+        #endif
     }
 }
 
@@ -105,27 +124,44 @@ struct BuddyCard<Content: View>: View {
 enum BuddyPose: String, CaseIterable {
     case normal, typing, working, success, sleeping, coffee, tired, sad, angry
 
+    #if os(macOS)
     /// The matching desktop-companion pose (same names; the companion window keeps its PNG art).
     var companionPose: CompanionPose { CompanionPose(rawValue: rawValue) ?? .normal }
+    #endif
+}
+
+extension Image {
+    /// `Image(nsImage:)` on the Mac, `Image(uiImage:)` on the iPhone.
+    init(platformImage: PlatformImage) {
+        #if os(macOS)
+        self.init(nsImage: platformImage)
+        #else
+        self.init(uiImage: platformImage)
+        #endif
+    }
 }
 
 /// Stills of the owner's 3D BroBuddy (BroBuddy.glb), rendered offline by
 /// scripts/generate_brobuddy_icons.py into Resources/Buddy3D: 256 px head-and-shoulders avatars,
 /// 640 px full-body heroes, the app-icon tile and the menu-bar template glyph.
 enum BuddyArt {
-    private static var cache: [String: NSImage] = [:]
+    private static var cache: [String: PlatformImage] = [:]
 
-    static func image(_ name: String) -> NSImage? {
+    static func image(_ name: String) -> PlatformImage? {
         if let hit = cache[name] { return hit }
         // Shipped app: Contents/Resources/Buddy3D. SwiftPM builds and tests: the resource bundle (flattened).
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Buddy3D")
-                ?? Bundle.main.url(forResource: name, withExtension: "png")
-                ?? Bundle.module.url(forResource: name, withExtension: "png"),
-              let image = NSImage(contentsOf: url) else { return nil }
+        // The iPhone app (xcodegen) has the stills flat in its bundle and no Bundle.module.
+        var found = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Buddy3D")
+            ?? Bundle.main.url(forResource: name, withExtension: "png")
+        #if SWIFT_PACKAGE
+        found = found ?? Bundle.module.url(forResource: name, withExtension: "png")
+        #endif
+        guard let url = found, let image = PlatformImage(contentsOfFile: url.path) else { return nil }
         cache[name] = image
         return image
     }
 
+    #if os(macOS)
     /// 18 pt template glyph (head + headphones), @1x and @2x.
     static var menuBarGlyph: NSImage? {
         guard let one = image("menubar-glyph"), let two = image("menubar-glyph@2x") else { return nil }
@@ -137,6 +173,7 @@ enum BuddyArt {
         glyph.isTemplate = true
         return glyph
     }
+    #endif
 }
 
 extension View {
@@ -154,7 +191,7 @@ struct BuddyLogo: View {
     var body: some View {
         Group {
             if let image = BuddyArt.image("buddy-logo") {
-                Image(nsImage: image).resizable().interpolation(.high)
+                Image(platformImage: image).resizable().interpolation(.high)
             } else {
                 RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).fill(Buddy.accent)
             }
@@ -223,7 +260,7 @@ struct BuddyMascot: View {
     }
 
     @ViewBuilder private var still: some View {
-        let image = BuddyArt.image(art).map { Image(nsImage: $0).resizable().interpolation(.high) }
+        let image = BuddyArt.image(art).map { Image(platformImage: $0).resizable().interpolation(.high) }
         if !hero {
             // Own tile so avatars sit right in both themes (a bare head read as a bright disc at twilight).
             let dark = scheme == .dark
@@ -249,6 +286,7 @@ struct BuddyMascot: View {
     }
 }
 
+#if os(macOS)
 /// Destinations the sidebar shows besides Home/chat. The features agent fills in `view`.
 enum FeatureDestination: String, CaseIterable, Identifiable {
     case findIt, macros, packs, knowledge, shield, today

@@ -195,8 +195,21 @@ final class SafetyWave1Tests: XCTestCase {
         client.closeApprovalsAsDenied()
         XCTAssertTrue(client.pendingApprovals.isEmpty)
         XCTAssertNil(client.activeApprovalModal)
-        XCTAssertEqual(client.feedItems.last?.title, "STOPPED")
-        XCTAssertTrue(client.feedItems.last?.detail.contains("Denied 1") == true)
+        XCTAssertEqual(client.feedItems.last?.title, "Stopped")
+        XCTAssertTrue(client.feedItems.last?.detail.contains("said no to 1") == true)
+    }
+
+    @MainActor
+    func testStopLinesCollapseIntoOneFriendlyLine() {
+        let client = AgentWebSocketClient(audioPlayer: AudioPlayerService())
+        client.handleInboundEvent(.approvalRequired(BuddySnapshotScenes.sampleApproval))
+        client.handleInboundEvent(.approvalResolved(requestId: BuddySnapshotScenes.sampleApproval.requestId, decision: "deny"))
+        client.handleInboundEvent(.taskCancelled)
+        XCTAssertEqual(client.feedItems.map(\.detail).last, "Declined, so BroBuddy stopped.")
+        XCTAssertFalse(client.feedItems.contains { $0.title == "Stopped" })
+        client.cancelCurrentTask() // "Stopping…" then the server's cancel: still one line
+        client.handleInboundEvent(.taskCancelled)
+        XCTAssertEqual(client.feedItems.filter { $0.title == "Stopped" || $0.title == "Stopping" }.count, 1)
     }
 
     func testIslandShowsTheCalmConfirmationAndTheBoundTalkKey() {

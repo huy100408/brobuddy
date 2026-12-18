@@ -5,7 +5,7 @@ import SwiftUI
 extension SettingsView {
     var ttsVoiceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Reply language")
+            Text(tx("Reply language", "Ngôn ngữ trả lời"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             AppleSegmentedControl(
@@ -16,11 +16,11 @@ extension SettingsView {
                 ],
                 controlHeight: 30
             )
-            Text("BroBuddy answers and speaks in this language. It no longer switches on its own.")
+            Text(tx("BroBuddy answers and speaks in this language.", "BroBuddy trả lời và nói bằng ngôn ngữ này."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            Toggle("Auto-play voice responses", isOn: $settings.autoPlayVoiceResponses)
+            Toggle(tx("Read replies out loud", "Tự đọc câu trả lời"), isOn: $settings.autoPlayVoiceResponses)
 
             if phoneOnlyVoice {
                 // Kokoro runs on the Mac, so the phone alone offers Fish or the iPhone voice.
@@ -28,7 +28,7 @@ extension SettingsView {
                     selection: $phoneEngine,
                     items: [
                         AppleSegmentedItem("fish", title: "Fish Audio", icon: "cloud.fill"),
-                        AppleSegmentedItem("iphone", title: "iPhone voice", icon: "iphone")
+                        AppleSegmentedItem("iphone", title: tx("iPhone voice", "Giọng iPhone"), icon: "iphone")
                     ],
                     controlHeight: 32
                 )
@@ -44,7 +44,7 @@ extension SettingsView {
             }
 
             if phoneOnlyVoice && phoneEngine == "iphone" {
-                Text("Uses the built-in iPhone voice. No key needed.")
+                Text(tx("Uses the built-in iPhone voice. No key needed.", "Dùng giọng có sẵn của iPhone. Không cần khóa."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else if !phoneOnlyVoice && ttsEngine == "kokoro" {
@@ -58,18 +58,18 @@ extension SettingsView {
                     ],
                     controlHeight: 30
                 )
-                Text("Local on-device synthesis. No cloud API key required.")
+                Text(tx("Runs on your Mac. No cloud key needed.", "Chạy trên máy Mac. Không cần khóa đám mây."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
                 if phoneOnlyVoice {
-                    SecureField(phoneKeySaved ? "Fish key saved · enter to replace" : "Fish Audio API Key", text: $fishApiKey)
+                    SecureField(phoneKeySaved ? tx("Fish key saved · type to replace", "Đã lưu khóa Fish · nhập để thay") : tx("Fish Audio API key", "Khóa API Fish Audio"), text: $fishApiKey)
                         .settingsField()
-                    Text("Saved in this phone's Keychain and, when you are signed in, encrypted in your BroBuddy account so your other devices get it.").font(.caption)
+                    Text(tx("Saved in this phone's Keychain and, when you are signed in, encrypted in your BroBuddy account so your other devices get it.", "Lưu trong Keychain của iPhone và, khi bạn đăng nhập, được mã hóa trong tài khoản BroBuddy để các thiết bị khác cũng dùng được.")).font(.caption)
                 } else {
-                    Text("Manage your local Fish key in General → Setup & Local Integrations.").font(.callout)
+                    Text(tx("Manage the Fish key on your Mac in Connection → Computer integrations.", "Quản lý khóa Fish trên Mac ở Kết nối → Tích hợp trên máy tính.")).font(.callout)
                 }
-                TextField("Fish Voice Reference ID", text: $fishReferenceID)
+                TextField(tx("Fish voice ID", "Mã giọng Fish"), text: $fishReferenceID)
                     .settingsField()
                 AppleSegmentedControl(
                     selection: $fishModel,
@@ -84,7 +84,7 @@ extension SettingsView {
             }
 
             if phoneOnlyVoice && phoneKeySaved {
-                Button("Remove Fish key", role: .destructive) {
+                Button(tx("Remove Fish key", "Xóa khóa Fish"), role: .destructive) {
                     clearFishKey = true
                     fishApiKey = ""
                     saveVoiceSettings()
@@ -99,7 +99,7 @@ extension SettingsView {
             #endif
 
             HStack(spacing: 12) {
-                Button("Apply Voice Settings") {
+                Button(tx("Save voice", "Lưu giọng nói")) {
                     saveVoiceSettings()
                 }
                 .settingsPrimaryButton()
@@ -111,7 +111,7 @@ extension SettingsView {
                     if isTestingVoice {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text("Test Voice")
+                        Text(tx("Test voice", "Nghe thử"))
                     }
                 }
                 .settingsButton()
@@ -127,6 +127,9 @@ extension SettingsView {
         .padding(.vertical, 4)
         .task { await loadPhoneVoiceState() }
     }
+
+    /// Settings copy in the app language.
+    func tx(_ en: String, _ vi: String) -> String { language.isVietnamese ? vi : en }
 
     /// True on the iPhone while no Mac is linked: voice then runs on the phone and the account.
     var phoneOnlyVoice: Bool {
@@ -200,7 +203,7 @@ extension SettingsView {
     func testPhoneVoice() {
         let sample = language.appLanguage == "vi"
             ? "BroBuddy đã sẵn sàng, \(UserDefaults.standard.string(forKey: "jarvis.userName") ?? "")."
-            : "All systems operational, sir. BroBuddy online."
+            : "Hi! This is BroBuddy. Ready when you are."
         if phoneEngine == "iphone" {
             audioPlayer.testVoice(text: sample)
             voiceFeedback = "Playing the iPhone voice."

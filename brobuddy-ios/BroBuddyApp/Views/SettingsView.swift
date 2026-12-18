@@ -41,7 +41,7 @@ public struct SettingsView: View {
         var icon: String {
             switch self {
             case .general: return "gearshape"
-            case .intelligence: return "sparkles"
+            case .intelligence: return "brain"
             case .voice: return "waveform"
             case .connection: return "network"
             #if os(macOS)
@@ -154,132 +154,159 @@ public struct SettingsView: View {
 
     public var body: some View {
         #if os(macOS)
-        lifecycle(macContent)
+        // DEBUG snapshots draw the iPhone layout on the Mac; the desktop app always uses macContent.
+        if PhoneLook.on { lifecycle(sharedContent) } else { lifecycle(macContent) }
         #else
         lifecycle(sharedContent)
         #endif
     }
 
-    private var sharedContent: some View {
-        VStack(spacing: 0) {
-            if onClose != nil {
-                headerView
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-                Divider()
-            }
-
-            // Apple-style Category Navigation Bar
-            AppleSegmentedControl(
-                selection: $selectedCategory,
-                items: Category.allCases.map { cat in
-                    AppleSegmentedItem(cat, title: cat.rawValue, icon: cat.icon)
-                },
-                controlHeight: 34
-            )
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-
-            Divider()
-
-            Form {
+    /// iPhone settings: soft porcelain cards under category chips (the Mac draws `macContent`).
+    var sharedContent: some View {
+        let vi = language.isVietnamese
+        let paired = PairingStore.isPairedValid()
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top) {
+                    PhoneTitle(title: vi ? "Cài đặt" : "Settings",
+                               subtitle: vi ? "Làm BroBuddy thành của riêng bạn." : "Make BroBuddy yours.", pose: .normal)
+                    if let close = onClose {
+                        Button(vi ? "Xong" : "Done", action: close).font(Buddy.text(16, .bold)).frame(minHeight: 44)
+                    }
+                }
+                categoryChips(vi: vi)
                 switch selectedCategory {
                 case .general:
-                    Section("Profile & Avatar") { ProfileAvatarCard() }
-                    Section("Theme & Accent") { ThemeAccentCard() }
-                    Section("Personalization") { howShouldICallYouCard }
-                    Section("Setup & Local Integrations") {
-                        Button("Open setup and permissions") { showSetup = true }
-                        OnboardingIntegrationCard(provider: "fish", settings: settings, model: localIntegrations)
-                        OnboardingIntegrationCard(provider: "composio", settings: settings, model: localIntegrations)
-                    }
-                    Section("Appearance & Interface") {
-                        #if os(macOS)
-                        Toggle(Phase4.tr(language.isVietnamese, "Show desktop companion", "Hiện bạn đồng hành trên màn hình"),
-                               isOn: $companionEnabled)
-                            .onChange(of: companionEnabled) { DesktopSessionServices.shared.companion.setEnabled($0) }
-                        #endif
+                    PhoneCard(title: vi ? "Giao diện" : "Appearance", icon: "circle.lefthalf.filled") {
                         PresentationCard(settings: $settings)
                     }
-                    Section("HUD Shortcuts") {
-                        HUDShortcutsCard(
-                            onOpenMacScreen: onOpenMacScreen,
-                            onOpenComms: onOpenComms,
-                            onOpenTelemetry: onOpenTelemetry,
-                            onOpenKnowledge: onOpenKnowledge
-                        )
+                    PhoneCard(title: vi ? "Màu chủ đạo" : "Theme", icon: "paintpalette.fill") { ThemeAccentCard() }
+                    PhoneCard(title: vi ? "Gương mặt của \(BuddyAddress.you())" : "Your picture", icon: "person.crop.circle") { ProfileAvatarCard() }
+                    PhoneCard(title: vi ? "Tên, ngôn ngữ và quyền" : "Name, language and permissions", icon: "hand.wave.fill",
+                              footer: vi ? "BroBuddy gọi bạn bằng tên, không dùng danh xưng." : "BroBuddy calls you by your name.") {
+                        PhoneButton(title: vi ? "Mở phần thiết lập" : "Open setup and permissions", icon: "slider.horizontal.3",
+                                    style: .secondary) { showSetup = true }
                     }
-                    #if os(iOS)
                     // Memories live on the computer; a phone with none paired has nothing to list.
-                    if PairingStore.isPairedValid() { Section("Memory") { MemorySettingsCard(settings: settings) } }
-                    #else
-                    Section("Memory") { MemorySettingsCard(settings: settings) }
-                    #endif
-                    #if os(macOS)
-                    Section("Menu Bar & Hotkey") { DesktopAccessSettingsCard() }
-                    Section("Software Updates") { AppUpdateView(service: appUpdates) }
-                    #endif
+                    if paired {
+                        PhoneCard(title: vi ? "Trí nhớ" : "Memory", icon: "brain") { MemorySettingsCard(settings: settings) }
+                    }
                 case .intelligence:
-                    #if os(iOS)
                     if !agentClient.macLinked {
-                        Section("AI on this phone") {
-                            Text("BroBuddy runs through the managed BroBuddy cloud while your computer is not connected. Connect your computer in Settings to change the provider or let BroBuddy control it.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+                        PhoneCard(title: vi ? "AI trên iPhone này" : "AI on this phone", icon: "brain") {
+                            Text(vi ? "Khi chưa nối máy Mac, BroBuddy trả lời qua đám mây BroBuddy. Nối máy Mac ở thẻ Máy Mac để chọn AI khác."
+                                    : "Without a Mac, BroBuddy answers through the BroBuddy cloud. Connect your Mac in the Mac tab to pick a different AI.")
+                                .font(Buddy.text(15)).foregroundStyle(Buddy.inkSoft).fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
-                        Section("AI Provider") { aiProviderCard }
-                        Section("Autonomous Control & Safety") { autonomousModulesCard }
-                        Phase4IntelligenceSections(settings: settings, vi: language.isVietnamese, onOpenKnowledge: onOpenKnowledge)
+                        PhoneCard(title: vi ? "Nhà cung cấp AI" : "AI provider", icon: "brain") { aiProviderCard }
+                        PhoneCard(title: vi ? "An toàn" : "Safety", icon: "checkmark.shield.fill") { autonomousModulesCard }
+                        Phase4IntelligenceSections(settings: settings, vi: vi, onOpenKnowledge: onOpenKnowledge)
                     }
-                    #else
-                    Section("AI Provider") { aiProviderCard }
-                    Section("Autonomous Control & Safety") { autonomousModulesCard }
-                    Phase4IntelligenceSections(settings: settings, vi: language.isVietnamese, onOpenKnowledge: onOpenKnowledge)
-                    #endif
                 case .voice:
-                    Section("Speech & Audio Synthesis") { ttsVoiceCard }
+                    PhoneCard(title: vi ? "Giọng nói" : "Voice", icon: "waveform") { ttsVoiceCard }
                 #if os(macOS)
                 case .privacy:
                     EmptyView() // The desktop page draws this tab itself (BuddySettingsMac).
                 #endif
                 case .connection:
                     #if os(iOS)
-                    Section("This phone and your computer") { phoneComputerCard }
-                    if PairingStore.isPairedValid() {
-                        Section("Computer Uplink") { MacServerUplinkCard(settings: $settings) }
-                        Section("Screen Streaming") { DisplayStreamingCard(settings: $settings) }
+                    PhoneCard(title: vi ? "iPhone này và máy tính" : "This phone and your computer", icon: "laptopcomputer.and.iphone") {
+                        phoneComputerCard
                     }
-                    #else
-                    Section("Mac Server Uplink") { MacServerUplinkCard(settings: $settings) }
-                    Section("Phone Pairing") { PairingQRCard(settings: settings) }
-                    Section("Remote Access") { RemoteAccessSection(settings: settings) }
-                    Section(language.isVietnamese ? "Chủ sở hữu Discord" : "Discord owners") { DiscordOwnersGuidance(vi: language.isVietnamese) }
-                    Section("Paired Phones") { PairedDevicesSection(settings: settings) }
-                    Section("Screen Streaming") { DisplayStreamingCard(settings: $settings) }
                     #endif
+                    if paired {
+                        // Fish Audio and Composio keys live on the computer, so they sit with the computer.
+                        PhoneCard(title: vi ? "Tích hợp trên máy tính" : "Computer integrations", icon: "puzzlepiece.extension.fill") {
+                            OnboardingIntegrationCard(provider: "fish", settings: settings, model: localIntegrations)
+                            Divider().overlay(Buddy.line)
+                            OnboardingIntegrationCard(provider: "composio", settings: settings, model: localIntegrations)
+                        }
+                        PhoneCard(title: vi ? "Máy chủ trên Mac" : "Mac connection", icon: "network") { MacServerUplinkCard(settings: $settings) }
+                        PhoneCard(title: vi ? "Chia sẻ màn hình" : "Screen sharing", icon: "display") { DisplayStreamingCard(settings: $settings) }
+                    }
                 }
 
-                Section {
-                    saveAndProbeCard
-                    if !diagnosticMessage.isEmpty || healthStatus != nil || macSystemInfo != nil {
-                        telemetryCard
+                if paired {
+                    PhoneCard(title: vi ? "Kiểm tra máy Mac" : "Check your Mac", icon: "stethoscope") {
+                        HStack(spacing: 10) {
+                            PhoneButton(title: vi ? "Lưu và nối lại" : "Save & reconnect", icon: "arrow.clockwise") {
+                                KeychainHelper.saveConnectionSettings(settings)
+                                onSaveAndReconnect()
+                                diagnosticMessage = vi ? "Đã lưu. Đang nối lại…" : "Saved. Reconnecting…"
+                            }
+                            PhoneButton(title: vi ? "Kiểm tra" : "Check", icon: "stethoscope", style: .secondary,
+                                        busy: isTestingConnection) { runDiagnostics() }
+                                .disabled(isTestingConnection)
+                        }
+                        if !diagnosticMessage.isEmpty || healthStatus != nil || macSystemInfo != nil {
+                            telemetryCard
+                        }
                     }
                 }
 
                 if selectedCategory != .intelligence && !aiSettingsFeedback.isEmpty {
-                    Section {
-                        Text(aiSettingsFeedback)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(aiSettingsFeedback).font(Buddy.text(14)).foregroundStyle(Buddy.inkSoft)
                 }
             }
-            .formStyle(.grouped)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
             .id(selectedCategory)
         }
+        .background { if onClose != nil { BuddySkyBackground() } } // a tab sits on the shell's sky
+        .foregroundStyle(Buddy.ink)
+        .tint(Buddy.accent)
+        .toggleStyle(.switch)
+        .fontDesign(.rounded)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Four equal chips that always fit (no sideways scrolling, no cut-off words).
+    private func categoryChips(vi: Bool) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Self.phoneCategories) { cat in
+                let on = selectedCategory == cat
+                Button { withAnimation(.easeOut(duration: 0.2)) { selectedCategory = cat } } label: {
+                    Text(Self.phoneTitle(cat, vi: vi))
+                        .font(Buddy.text(14, .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(on ? Color.white : Buddy.ink)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Capsule().fill(on ? Buddy.accentStrong : Buddy.surface))
+                        .overlay(Capsule().strokeBorder(on ? .clear : Buddy.line, lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(BuddyPressStyle())
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+            }
+        }
+    }
+
+    static var phoneCategories: [Category] { [.general, .intelligence, .voice, .connection] }
+
+    static func phoneTitle(_ cat: Category, vi: Bool) -> String {
+        switch cat {
+        case .general: return vi ? "Chung" : "General"
+        case .intelligence: return "AI"
+        case .voice: return vi ? "Giọng nói" : "Voice"
+        case .connection: return vi ? "Kết nối" : "Connection"
+        #if os(macOS)
+        case .privacy: return vi ? "Quyền riêng tư" : "Privacy"
+        #endif
+        }
+    }
+
+    static func phoneIcon(_ cat: Category) -> String {
+        switch cat {
+        case .general: return "gearshape.fill"
+        case .intelligence: return "brain"
+        case .voice: return "waveform"
+        case .connection: return "laptopcomputer.and.iphone"
+        #if os(macOS)
+        case .privacy: return "lock.fill"
+        #endif
+        }
     }
 }
 
@@ -299,6 +326,7 @@ extension SettingsView {
             BuddyDemoView(vi: language.isVietnamese) { showDemo = false }.frame(width: 980, height: 620)
         }
         #endif
+        #if os(macOS)
         .alert("Mac Administrator Password & Sudo Consent", isPresented: $showAdminConsentAlert) {
             Button("I Understand & Consent", role: .none) {
                 confirmAndSaveAdminPassword()
@@ -309,6 +337,7 @@ extension SettingsView {
         } message: {
             Text("Consent Question:\n\nDo you authorize BroBuddy to securely store your Mac administrator password in macOS Keychain and use it to execute privileged (sudo) commands autonomously?\n\nThis grants root-level execution capability on your Mac for tasks you request. You can remove this password at any time.")
         }
+        #endif
         .onAppear {
             #if os(iOS)
             // On its own the phone has no computer to ask.

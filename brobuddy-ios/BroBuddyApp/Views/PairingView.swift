@@ -166,7 +166,8 @@ public struct PairingView: View {
     @State private var host: String = ""
     @State private var portText: String = "20129"
     @State private var code: String = ""
-    @State private var deviceName: String = defaultPairingDeviceName()
+    /// Empty by default: the field shows a placeholder, never a real device name; pairing falls back to it.
+    @State private var deviceName: String = ""
     @State private var isPairing = false
     @State private var errorMessage = ""
     @State private var showScanner = false
@@ -188,37 +189,39 @@ public struct PairingView: View {
         self._portText = State(initialValue: String(settings.wrappedValue.port))
     }
 
+    private var vi: Bool { UserDefaults.standard.string(forKey: "jarvis.appLanguage") == "vi" }
+
     public var body: some View {
-        NavigationView {
-            ScrollView {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     if PairingStore.isPairedValid() || paired {
                         pairedCard
                     } else {
-                        optionalNote
+                        intro
                         manualCard
                     }
                     if !errorMessage.isEmpty {
-                        Text(errorMessage)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundColor(.red)
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(Buddy.text(14, .semibold))
+                            .foregroundStyle(Buddy.coral)
                     }
                 }
                 .padding(16)
             }
-            .background(Color(red: 0.03, green: 0.05, blue: 0.09).ignoresSafeArea())
-            .navigationTitle("YOUR COMPUTER")
+            .background(BuddySkyBackground())
+            .navigationTitle(vi ? "Máy Mac của \(BuddyAddress.you())" : "Your Mac")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onClose {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { onClose() }
+                        Button(vi ? "Đóng" : "Close") { onClose() }
                     }
                 }
             }
             #if os(iOS)
             .sheet(isPresented: $showScanner) {
-                NavigationView {
+                NavigationStack {
                     QRScannerView(
                         onScanned: { parsed in
                             host = parsed.host
@@ -228,167 +231,114 @@ public struct PairingView: View {
                         },
                         onCancel: { showScanner = false }
                     )
-                    .navigationTitle("SCAN MAC QR")
+                    .navigationTitle(vi ? "Quét mã trên Mac" : "Scan the code on your Mac")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { showScanner = false }
+                            Button(vi ? "Đóng" : "Close") { showScanner = false }
                         }
                     }
                 }
             }
             #endif
         }
+        .tint(Buddy.accent)
+        .fontDesign(.rounded)
     }
 
-    private var optionalNote: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("OPTIONAL")
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundColor(.secondary)
-            Text("BroBuddy already works on this phone. Connect your computer to let BroBuddy control it, see its screen and ask your approval for risky actions.")
-                .font(.system(size: 12))
-                .foregroundColor(.secondary)
+    private var intro: some View {
+        VStack(spacing: 8) {
+            BuddyMascot(pose: .typing, size: 170).buddyHeroInsets(170)
+            Text(vi ? "Kết nối với BroBuddy trên máy Mac" : "Connect to BroBuddy on your Mac")
+                .font(Buddy.display(24)).foregroundStyle(Buddy.ink).multilineTextAlignment(.center)
+            Text(vi ? "Trên Mac: Cài đặt → Kết nối iPhone. Quét mã QR hoặc nhập 6 chữ số hiện trên đó. Bước này chỉ cần khi \(BuddyAddress.you()) muốn dùng cùng Mac. BroBuddy đã chạy được trên iPhone này rồi."
+                    : "On your Mac: Settings → Pair your iPhone. Scan the QR code or type the 6 digits it shows. You only need this for your Mac; BroBuddy already works on this iPhone.")
+                .font(Buddy.text(15)).foregroundStyle(Buddy.inkSoft).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     private var pairedCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "checkmark.shield.fill")
-                    .foregroundColor(.green)
-                Text("PAIRED")
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundColor(.green)
-                Spacer()
-            }
-            Text("Your computer is connected. Key valid for \(PairingStore.daysRemaining()) day(s). After expiry, scan the QR again or enter a new code. Unpairing keeps BroBuddy working on this phone.")
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundColor(.secondary)
-            Button {
-                PairingStore.clear()
-                var cleared = settings
-                cleared.token = ""
-                settings = cleared
-                KeychainHelper.saveConnectionSettings(cleared)
-                paired = false
-                onUnpaired?()
-            } label: {
-                Text("UNPAIR THIS DEVICE")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundColor(.red)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color.red.opacity(0.12))
-                    .cornerRadius(8)
+        VStack(spacing: 14) {
+            BuddyMascot(pose: .success, size: 170).buddyHeroInsets(170)
+            Text(vi ? "Đã nối với máy Mac" : "Connected to your Mac")
+                .font(Buddy.display(24)).foregroundStyle(Buddy.ink)
+            PhoneCard {
+                Text(vi ? "Khóa kết nối còn \(PairingStore.daysRemaining()) ngày. Hết hạn thì quét mã lại hoặc nhập mã mới. Hủy ghép nối vẫn giữ BroBuddy chạy trên iPhone."
+                        : "Your connection key is valid for \(PairingStore.daysRemaining()) more day(s). After that, scan the code again or type a new one. Unpairing keeps BroBuddy working on this iPhone.")
+                    .font(Buddy.text(15)).foregroundStyle(Buddy.inkSoft).fixedSize(horizontal: false, vertical: true)
+                PhoneButton(title: vi ? "Hủy ghép nối iPhone này" : "Unpair this iPhone", icon: "link.badge.plus", style: .danger) {
+                    PairingStore.clear()
+                    var cleared = settings
+                    cleared.token = ""
+                    settings = cleared
+                    KeychainHelper.saveConnectionSettings(cleared)
+                    paired = false
+                    onUnpaired?()
+                }
             }
         }
-        .padding(14)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(12)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text).font(Buddy.text(13.5, .bold)).foregroundStyle(Buddy.inkSoft)
     }
 
     private var manualCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("CONNECT TO YOUR COMPUTER")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundColor(Color(red: 0.2, green: 0.9, blue: 1.0))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("MAC HOST").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(.secondary)
-                TextField("192.168.1.5 or macbook.tailnet.ts.net", text: $host)
-                    .keyboardType(.URL)
-                    .autocapitalization(.none)
-                    .font(.system(size: 13, design: .monospaced))
-                    .padding(10)
-                    .background(Color.black.opacity(0.4))
-                    .cornerRadius(8)
-            }
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("PORT").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(.secondary)
-                    TextField("20129", text: $portText)
-                        .keyboardType(.numberPad)
-                        .font(.system(size: 13, design: .monospaced))
-                        .padding(10)
-                        .background(Color.black.opacity(0.4))
-                        .cornerRadius(8)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("DEVICE NAME").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(.secondary)
-                    TextField("iPhone", text: $deviceName)
-                        .font(.system(size: 13, design: .monospaced))
-                        .padding(10)
-                        .background(Color.black.opacity(0.4))
-                        .cornerRadius(8)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("6-DIGIT PAIRING CODE").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(.secondary)
-                TextField("123456", text: $code)
-                    .keyboardType(.numberPad)
-                    .font(.system(size: 22, weight: .bold, design: .monospaced))
-                    .multilineTextAlignment(.center)
-                    .padding(12)
-                    .background(Color.black.opacity(0.4))
-                    .cornerRadius(8)
-                    .onChange(of: code) { newValue in
-                        let digits = newValue.filter { $0.isNumber }
-                        if digits.count > 6 { code = String(digits.prefix(6)) }
-                        else if digits != newValue { code = digits }
-                    }
-            }
-
-            #if os(iOS)
-            Button {
+        VStack(alignment: .leading, spacing: 14) {
+            PhoneButton(title: vi ? "Quét mã QR trên Mac" : "Scan the QR code on your Mac", icon: "qrcode.viewfinder") {
                 showScanner = true
-            } label: {
-                HStack {
-                    Image(systemName: "qrcode.viewfinder")
-                    Text("SCAN QR INSTEAD")
-                }
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundColor(Color(red: 0.2, green: 0.9, blue: 1.0))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color(red: 0.2, green: 0.9, blue: 1.0).opacity(0.12))
-                .cornerRadius(8)
             }
-            #endif
-
-            Button {
-                pair()
-            } label: {
-                HStack {
-                    if isPairing { ProgressView().scaleEffect(0.8) }
-                    else { Image(systemName: "link") }
-                    Text(isPairing ? "CONNECTING..." : "CONNECT")
+            PhoneCard(title: vi ? "Hoặc nhập mã" : "Or type the code", icon: "number") {
+                VStack(alignment: .leading, spacing: 6) {
+                    fieldLabel(vi ? "Mã ghép nối 6 chữ số" : "6-digit pairing code")
+                    TextField("", text: $code, prompt: Text("123456").foregroundColor(Buddy.inkFaint))
+                        .keyboardType(.numberPad)
+                        .font(Buddy.mono(26, .bold))
+                        .multilineTextAlignment(.center)
+                        .tracking(6)
+                        .phoneField(mono: true)
+                        .onChange(of: code) { newValue in
+                            let digits = newValue.filter { $0.isNumber }
+                            if digits.count > 6 { code = String(digits.prefix(6)) }
+                            else if digits != newValue { code = digits }
+                        }
                 }
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Color(red: 0.2, green: 0.9, blue: 1.0))
-                .cornerRadius(10)
+                VStack(alignment: .leading, spacing: 6) {
+                    fieldLabel(vi ? "Địa chỉ IP của Mac" : "Mac's IP address")
+                    TextField("192.168.1.5", text: $host)
+                        .keyboardType(.URL)
+                        .autocapitalization(.none)
+                        .phoneField(mono: true)
+                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        fieldLabel(vi ? "Cổng" : "Port")
+                        TextField("20129", text: $portText).keyboardType(.numberPad).phoneField(mono: true)
+                    }
+                    .frame(width: 110)
+                    VStack(alignment: .leading, spacing: 6) {
+                        fieldLabel(vi ? "Tên iPhone (tùy chọn)" : "iPhone name (optional)")
+                        TextField(vi ? "iPhone của tôi" : "My iPhone", text: $deviceName).phoneField()
+                    }
+                }
             }
-            .disabled(isPairing || code.count != 6 || host.isEmpty)
+            PhoneButton(title: isPairing ? (vi ? "Đang kết nối…" : "Connecting…") : (vi ? "Kết nối" : "Connect"),
+                        icon: "link", busy: isPairing) { pair() }
+                .disabled(isPairing || code.count != 6 || host.isEmpty)
         }
-        .padding(14)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(12)
     }
 
     private func pair() {
         let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let port = Int(portText), (1...65535).contains(port) else {
-            errorMessage = "Invalid port."
+            errorMessage = vi ? "Cổng không hợp lệ." : "Invalid port."
             return
         }
         guard code.count == 6 else {
-            errorMessage = "Enter the 6-digit code from your Mac."
+            errorMessage = vi ? "Nhập mã 6 chữ số trên máy Mac." : "Enter the 6-digit code from your Mac."
             return
         }
         isPairing = true
@@ -417,7 +367,7 @@ public struct PairingView: View {
             } catch {
                 await MainActor.run {
                     isPairing = false
-                    errorMessage = "Pairing failed: \(error.localizedDescription)"
+                    errorMessage = (vi ? "Chưa kết nối được: " : "Couldn't connect: ") + error.localizedDescription
                 }
             }
         }

@@ -103,7 +103,7 @@ final class BuddyShellTests: XCTestCase {
         defaults.set("Huy", forKey: ProfilePreferences.userNameKey)
         defaults.set("Anh", forKey: ProfilePreferences.viAddressPrefixKey)
         XCTAssertEqual(BuddyGreeting.title(vi: false, hour: 9, defaults: defaults), "Good morning, Huy!")
-        XCTAssertEqual(BuddyGreeting.title(vi: true, hour: 15, defaults: defaults), "Chào buổi chiều, Anh Huy!")
+        XCTAssertEqual(BuddyGreeting.title(vi: true, hour: 15, defaults: defaults), "Chào buổi chiều, anh Huy!")
     }
 }
 #endif

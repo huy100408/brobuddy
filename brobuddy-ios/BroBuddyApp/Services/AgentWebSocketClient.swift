@@ -127,7 +127,7 @@ public final class AgentWebSocketClient: ObservableObject {
         feedItems = thread.messages.map { msg in
             HUDFeedItem(
                 kind: msg.role == "user" ? .userCommand : .brobuddyVoice,
-                title: msg.role == "user" ? "OPERATOR COMMAND" : "BroBuddy",
+                title: msg.role == "user" ? "You" : "BroBuddy",
                 detail: msg.text,
                 timestamp: Date(timeIntervalSince1970: msg.timestamp)
             )
@@ -239,7 +239,7 @@ public final class AgentWebSocketClient: ObservableObject {
         feedItems = thread.messages.map { msg in
             HUDFeedItem(
                 kind: msg.role == "user" ? .userCommand : .brobuddyVoice,
-                title: msg.role == "user" ? "OPERATOR COMMAND" : "BroBuddy",
+                title: msg.role == "user" ? "You" : "BroBuddy",
                 detail: msg.text,
                 timestamp: Date(timeIntervalSince1970: msg.timestamp)
             )
@@ -517,7 +517,7 @@ public final class AgentWebSocketClient: ObservableObject {
         appendFeedItem(
             HUDFeedItem(
                 kind: .userCommand,
-                title: "OPERATOR COMMAND",
+                title: "You",
                 detail: displayCommand
             )
         )
@@ -562,17 +562,17 @@ public final class AgentWebSocketClient: ObservableObject {
         let redactedSummary: String
         switch decision {
         case .approve:
-            redactedSummary = "Operator approved action (\(requestId.prefix(8)))."
+            redactedSummary = feedText("You said yes.", "Bạn đã đồng ý.")
         case .deny:
-            redactedSummary = "Operator denied action (\(requestId.prefix(8)))."
+            redactedSummary = feedText("You said no.", "Bạn đã từ chối.")
         case .secureInput:
-            redactedSummary = "Operator injected secret securely via direct channel [REDACTED FROM LLM]."
+            redactedSummary = feedText("You typed the secret privately. The AI never sees it.", "Bạn đã nhập bí mật riêng tư. AI không bao giờ thấy nó.")
         }
 
         appendFeedItem(
             HUDFeedItem(
                 kind: .securityAlert,
-                title: "HITL DECISION: \(decision.rawValue)",
+                title: "Your answer",
                 detail: redactedSummary
             )
         )
@@ -587,15 +587,15 @@ public final class AgentWebSocketClient: ObservableObject {
             cloudTask?.cancel()
             cloudTask = nil
             executionState = .idle
-            appendFeedItem(HUDFeedItem(kind: .systemStatus, title: "STOPPED", detail: "Message cancelled."))
+            appendStopped(feedText("Message cancelled.", "Đã hủy tin nhắn."))
             return
         }
         sendPacket(.cancel())
         appendFeedItem(
             HUDFeedItem(
                 kind: .systemStatus,
-                title: "ABORT SIGNAL SENT",
-                detail: "Requested immediate task cancellation."
+                title: "Stopping",
+                detail: feedText("Stopping now…", "Đang dừng…")
             )
         )
     }
@@ -678,8 +678,9 @@ public final class AgentWebSocketClient: ObservableObject {
         pendingApprovals.removeAll()
         activeApprovalModal = nil
         if macLinked { executionState = .idle }
-        appendFeedItem(HUDFeedItem(kind: denied > 0 ? .securityAlert : .systemStatus, title: "STOPPED",
-                                   detail: denied > 0 ? "Stopped everything. Denied \(denied) pending approval(s)." : "Stopped everything."))
+        appendFeedItem(HUDFeedItem(kind: denied > 0 ? .securityAlert : .systemStatus, title: "Stopped",
+                                   detail: denied > 0 ? feedText("Stopped everything and said no to \(denied) waiting request(s).", "Đã dừng mọi việc và từ chối \(denied) yêu cầu đang chờ.")
+                                                      : feedText("Stopped everything.", "Đã dừng mọi việc.")))
     }
 
     /// Tells the server: over the live socket when linked, else (or if that send fails) by HTTP.
@@ -710,7 +711,7 @@ public final class AgentWebSocketClient: ObservableObject {
                                                                          userToken: userToken, using: settings)
             guard account == cloudAccountID, currentSettings == settings else { return }
             let text = "\(suggestion.title): \(action.label)"
-            appendFeedItem(HUDFeedItem(kind: .userCommand, title: "OPERATOR COMMAND", detail: text))
+            appendFeedItem(HUDFeedItem(kind: .userCommand, title: "You", detail: text))
             persistChatMessage(role: "user", text: text)
         } catch {
             guard account == cloudAccountID else { return }
@@ -782,8 +783,8 @@ public final class AgentWebSocketClient: ObservableObject {
             // Speech outside a task (morning briefing): play it, but no busy state and no chat history.
             let text = object["text"] as? String ?? ""
             let audioBase64 = object["audio"] as? String ?? ""
-            appendFeedItem(HUDFeedItem(kind: .brobuddyVoice, title: "BROBUDDY VOICE SYNTHESIS",
-                                       detail: text.isEmpty ? "Speaking audio response..." : text,
+            appendFeedItem(HUDFeedItem(kind: .brobuddyVoice, title: "BroBuddy",
+                                       detail: text.isEmpty ? feedText("Speaking…", "Đang nói…") : text,
                                        audioBase64: audioBase64))
             if awaitingInterruptAck || voiceMuted { return }
             if !audioBase64.isEmpty {
@@ -811,13 +812,7 @@ public final class AgentWebSocketClient: ObservableObject {
             macLinked = true
             refreshLinkState()
             executionState = pendingApprovals.isEmpty ? .idle : .awaitingApproval
-            appendFeedItem(
-                HUDFeedItem(
-                    kind: .systemStatus,
-                    title: "ONLINE // \(server.uppercased())",
-                    detail: "Bidirectional neural link established."
-                )
-            )
+            // No chat bubble: the Online badge already says it, and every reconnect would add one.
 
         case .status(let status, let command):
             if command?.hasPrefix("Executing: ") == true {
@@ -835,7 +830,7 @@ public final class AgentWebSocketClient: ObservableObject {
                 appendFeedItem(
                     HUDFeedItem(
                         kind: .systemStatus,
-                        title: "STATUS: \(status.uppercased())",
+                        title: feedText("Status", "Trạng thái"),
                         detail: command
                     )
                 )
@@ -847,7 +842,7 @@ public final class AgentWebSocketClient: ObservableObject {
             appendFeedItem(
                 HUDFeedItem(
                     kind: .agentThought,
-                    title: "BROBUDDY REASONING",
+                    title: "Thinking",
                     detail: text
                 )
             )
@@ -881,8 +876,8 @@ public final class AgentWebSocketClient: ObservableObject {
             appendFeedItem(
                 HUDFeedItem(
                     kind: .brobuddyVoice,
-                    title: "BROBUDDY VOICE SYNTHESIS",
-                    detail: text.isEmpty ? "Speaking audio response..." : text,
+                    title: "BroBuddy",
+                    detail: text.isEmpty ? feedText("Speaking…", "Đang nói…") : text,
                     audioBase64: audioBase64
                 )
             )
@@ -937,8 +932,8 @@ public final class AgentWebSocketClient: ObservableObject {
             appendFeedItem(
                 HUDFeedItem(
                     kind: .securityAlert,
-                    title: "SECURITY GATEKEEPER // \(approvalRequest.severity.rawValue)",
-                    detail: "[\(approvalRequest.toolName)] \(approvalRequest.reason)"
+                    title: "Needs your OK",
+                    detail: feedText("Waiting for your OK: ", "Đang chờ bạn đồng ý: ") + approvalRequest.reason
                 )
             )
 
@@ -951,8 +946,8 @@ public final class AgentWebSocketClient: ObservableObject {
             appendFeedItem(
                 HUDFeedItem(
                     kind: .securityAlert,
-                    title: "GATEKEEPER RESOLVED",
-                    detail: "Request \(requestId.prefix(8)) resolved with \(decision)."
+                    title: "Answered",
+                    detail: Self.resolvedText(decision, vi: appLanguage == "vi")
                 )
             )
 
@@ -962,21 +957,15 @@ public final class AgentWebSocketClient: ObservableObject {
             appendFeedItem(
                 HUDFeedItem(
                     kind: .systemStatus,
-                    title: "TASK COMPLETE",
-                    detail: summary
+                    title: "TASK COMPLETE", // GuideSurfaces matches this key; the chat shows the detail
+                    detail: summary.isEmpty ? feedText("All done!", "Xong rồi!") : summary
                 )
             )
 
         case .taskCancelled:
             audioPlayer.stopPlayback()
             executionState = .idle
-            appendFeedItem(
-                HUDFeedItem(
-                    kind: .systemStatus,
-                    title: "TASK CANCELLED",
-                    detail: "Execution halted by operator."
-                )
-            )
+            appendStopped(feedText("Stopped.", "Đã dừng."))
 
         case .taskError(let message), .error(let message):
             lastError = message
@@ -984,13 +973,25 @@ public final class AgentWebSocketClient: ObservableObject {
             appendFeedItem(
                 HUDFeedItem(
                     kind: .error,
-                    title: "EXECUTION FAULT",
+                    title: "BroBuddy",
                     detail: message
                 )
             )
 
         case .pong:
             break
+        }
+    }
+
+    /// Chat-feed copy in the app language (EN/VI); tool keys like "TOOL // NAME" stay machine-readable.
+    private func feedText(_ en: String, _ vi: String) -> String { appLanguage == "vi" ? vi : en }
+
+    nonisolated static func resolvedText(_ decision: String, vi: Bool) -> String {
+        switch decision.lowercased() {
+        case "approve", "approved", "allow", "allowed": return vi ? "Đã đồng ý." : "Approved."
+        case "deny", "denied", "reject", "rejected": return vi ? "Đã từ chối." : "Declined."
+        case "timeout", "expired": return vi ? "Hết thời gian chờ, BroBuddy không làm." : "Timed out, so BroBuddy didn't do it."
+        default: return vi ? "Đã trả lời." : "Answered."
         }
     }
 
@@ -1063,6 +1064,23 @@ public final class AgentWebSocketClient: ObservableObject {
             return nil
         }
         return str
+    }
+
+    /// One friendly line per stop: "Stopping…" turns into the result, and a declined request that
+    /// stopped the task says both in one line instead of three ("Declined" / "Stopped" / "Cancelled").
+    func appendStopped(_ detail: String) {
+        if let last = feedItems.last {
+            if last.kind == .systemStatus, ["Stopping", "Stopped"].contains(last.title) {
+                feedItems[feedItems.count - 1] = HUDFeedItem(kind: .systemStatus, title: "Stopped", detail: detail)
+                return
+            }
+            if last.kind == .securityAlert, last.title == "Answered", last.detail == Self.resolvedText("deny", vi: appLanguage == "vi") {
+                feedItems[feedItems.count - 1] = HUDFeedItem(kind: .securityAlert, title: "Answered",
+                                                             detail: feedText("Declined, so BroBuddy stopped.", "Đã từ chối nên BroBuddy dừng lại."))
+                return
+            }
+        }
+        appendFeedItem(HUDFeedItem(kind: .systemStatus, title: "Stopped", detail: detail))
     }
 
     private func appendFeedItem(_ item: HUDFeedItem) {

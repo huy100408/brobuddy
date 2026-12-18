@@ -41,17 +41,95 @@ struct TermsGateView: View {
     @State private var agreed = false
     @State private var aiSharing = false
     /// App Store rule 5.1.2(i): says who gets the data. The phone sends text only; screenshots belong to the Mac app.
+    static let phoneConsentText = "I allow BroBuddy to send my messages, recent chat history and any text files I attach to third-party AI providers, through BroBuddy's cloud service, so they can write the replies (see sections 8 and 19). Web searches the assistant runs for me are sent to a search service."
     static var aiConsentText: String {
         #if os(iOS)
-        return "I allow BroBuddy to send my messages, recent chat history and any text files I attach to third-party AI providers, through BroBuddy's cloud service, so they can write the replies (see sections 8 and 19). Web searches the assistant runs for me are sent to a search service."
+        return phoneConsentText
         #else
         return "I allow BroBuddy to send my messages, and screenshots when I ask about my screen, to third-party AI providers so they can write the replies."
         #endif
     }
+
+    /// Vietnamese wording of the same two consents (the legal document itself is English only).
+    static let agreeTextVI = "Tôi đã đọc và đồng ý với Điều khoản dịch vụ và Chính sách quyền riêng tư."
+    static let phoneConsentTextVI = "Tôi cho phép BroBuddy gửi tin nhắn, lịch sử trò chuyện gần đây và các tệp văn bản tôi đính kèm tới các nhà cung cấp AI bên thứ ba, qua dịch vụ đám mây của BroBuddy, để họ viết câu trả lời (xem mục 8 và 19). Các lượt tìm kiếm web trợ lý chạy cho tôi được gửi tới một dịch vụ tìm kiếm."
     /// Both consents are required before the button is usable (and stays readable).
     private var ready: Bool { agreed && aiSharing }
 
     var body: some View {
+        if PhoneLook.on { phoneBody } else { desktopBody }
+    }
+
+    private var vi: Bool { UserDefaults.standard.string(forKey: "jarvis.appLanguage") == "vi" }
+
+    /// iPhone: BroBuddy asks, the terms sit in a porcelain card, two switches, one big button.
+    /// The terms text and the consent wording stay in English: they are the legal document.
+    private var phoneBody: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                BuddyMascot(pose: .normal, size: 56, animated: false, portrait: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(vi ? "Trước khi bắt đầu" : "Before we start")
+                        .font(Buddy.display(26)).foregroundStyle(Buddy.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(vi ? "Điều khoản và quyền riêng tư" : "Terms and privacy")
+                        .font(Buddy.text(14, .semibold)).foregroundStyle(Buddy.inkSoft)
+                    Text((vi ? "Phiên bản " : "Version ") + terms.version).font(Buddy.text(12)).foregroundStyle(Buddy.inkFaint)
+                }
+                Spacer(minLength: 0)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if vi {
+                        Label("Bản đầy đủ bằng tiếng Anh.", systemImage: "globe")
+                            .font(Buddy.text(14, .semibold)).foregroundStyle(Buddy.accentInk)
+                    }
+                    TermsTextView(lines: terms.lines)
+                }
+                .padding(16)
+                .padding(.bottom, 24)
+            }
+            // Scroll cue: the last visible line fades out and a hint says there is more below.
+            .mask(VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 64)
+            })
+            .buddySurface(radius: 22)
+            Label(vi ? "Kéo để đọc tiếp" : "Scroll to read more", systemImage: "chevron.down")
+                .font(Buddy.text(13, .bold)).foregroundStyle(Buddy.accentInk)
+                .padding(.top, -4)
+            VStack(spacing: 0) {
+                consent($agreed, vi ? Self.agreeTextVI : "I have read and agree to the Terms of Service and Privacy Policy.", id: "termsAgree")
+                Divider().overlay(Buddy.line)
+                // App Store rule 5.1.2(i): explicit permission before personal data goes to third-party AI.
+                consent($aiSharing, vi ? Self.phoneConsentTextVI : Self.phoneConsentText, id: "termsAiSharing")
+            }
+            .padding(.horizontal, 14)
+            .buddySurface(radius: 22)
+            PhoneButton(title: vi ? "Tôi đồng ý" : "I agree", action: onAccept)
+                .disabled(!ready)
+                .accessibilityIdentifier("termsContinue")
+            Text(vi ? "Nếu không đồng ý, hãy đóng và xóa ứng dụng." : "If you do not agree, close and delete the app.")
+                .font(Buddy.text(12.5)).foregroundStyle(Buddy.inkFaint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(BuddySkyBackground())
+        .fontDesign(.rounded)
+    }
+
+    private func consent(_ isOn: Binding<Bool>, _ text: String, id: String) -> some View {
+        Toggle(isOn: isOn) {
+            Text(text).font(Buddy.text(14)).foregroundStyle(Buddy.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .phoneToggle()
+        .padding(.vertical, 10)
+        .accessibilityIdentifier(id)
+    }
+
+    private var desktopBody: some View {
         VStack(spacing: 0) {
             VStack(spacing: 6) {
                 Text("BEFORE YOU START")
@@ -160,7 +238,7 @@ struct TermsTextView: View {
             styled(String(line.dropFirst(3))).font(.system(size: 16, weight: .semibold)).padding(.top, 10)
         } else if line.hasPrefix("- ") {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("•").foregroundColor(BroBuddyTheme.cyanPrimary)
+                Text("•").foregroundColor(PhoneLook.on ? Buddy.accent : BroBuddyTheme.cyanPrimary)
                 styled(String(line.dropFirst(2))).font(.system(size: 14))
             }
         } else if !line.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -171,7 +249,7 @@ struct TermsTextView: View {
     fileprivate func styled(_ text: String) -> Text {
         let attr = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
-        return Text(attr).foregroundColor(BroBuddyTheme.textPrimary)
+        return Text(attr).foregroundColor(PhoneLook.on ? Buddy.ink : BroBuddyTheme.textPrimary)
     }
 }
 
@@ -196,6 +274,7 @@ struct TermsReaderView: View {
                 Spacer()
                 Button("Done", action: onClose)
                     .buttonStyle(.borderedProminent)
+                    .tint(PhoneLook.on ? Buddy.accentStrong : nil)
                     .accessibilityIdentifier("termsReaderDone")
             }
             .padding(16)
@@ -220,7 +299,7 @@ struct TermsReaderView: View {
                 }
             }
         }
-        .background(BroBuddyTheme.backgroundDeep.ignoresSafeArea())
+        .background((PhoneLook.on ? Buddy.canvasBottom : BroBuddyTheme.backgroundDeep).ignoresSafeArea())
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 520)
         #endif

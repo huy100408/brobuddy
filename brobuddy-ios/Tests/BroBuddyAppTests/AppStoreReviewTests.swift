@@ -116,4 +116,56 @@ final class AppStoreReviewTests: XCTestCase {
         XCTAssertTrue(types.contains("NSPrivacyAccessedAPICategoryFileTimestamp"))
         XCTAssertTrue(types.contains("NSPrivacyAccessedAPICategorySystemBootTime"))
     }
+
+    // MARK: - 1.0.1 audit: no dead or desktop-only controls on the iPhone
+
+    /// Drops every `#if os(macOS)` ... `#endif` / `#else` region (one level, as these files use it).
+    private func iOSVisible(_ source: String) -> String {
+        var out: [Substring] = [], mac = false, depth = 0
+        for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if mac {
+                if t.hasPrefix("#if") { depth += 1 }
+                else if t.hasPrefix("#endif") { if depth == 0 { mac = false } else { depth -= 1 } }
+                else if t.hasPrefix("#else"), depth == 0 { mac = false }
+                continue
+            }
+            if t == "#if os(macOS)" { mac = true; depth = 0; continue }
+            out.append(line)
+        }
+        return out.joined(separator: "\n")
+    }
+
+    func testIPhoneSettingsHaveNoRetiredAutonomyTogglesOrSudoPassword() throws {
+        let provider = try read("BroBuddyApp/Views/Settings/ProviderSettingsSection.swift")
+        XCTAssertFalse(provider.contains("Safe Turbo Mode"), "turbo_mode is retired; the server ignores it")
+        XCTAssertFalse(provider.contains("Bypass Approvals"), "auto_approve is retired; the server ignores it")
+        for file in ["BroBuddyApp/Views/Settings/ProviderSettingsSection.swift", "BroBuddyApp/Views/SettingsView.swift"] {
+            XCTAssertFalse(iOSVisible(try read(file)).contains("Mac Administrator Password"),
+                           "\(file): the sudo password is desktop-only (a paired phone gets 403)")
+        }
+    }
+
+    func testIPhoneAccountShowsNoPlanBadge() throws {
+        XCTAssertFalse(try read("BroBuddyApp/Views/AccountViews.swift").contains("Text(\"FREE"))
+    }
+
+    func testInfoPlistVersionFollowsTheProject() throws {
+        let info = try plist("BroBuddyApp/Info.plist")
+        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "$(MARKETING_VERSION)")
+        XCTAssertEqual(info["CFBundleVersion"] as? String, "$(CURRENT_PROJECT_VERSION)")
+    }
+
+    // MARK: - BroBuddy wording in the chat feed (Mac and iPhone)
+
+    func testChatFeedSpeaksBroBuddyNotTheOldHUD() throws {
+        XCTAssertEqual(AgentWebSocketClient.resolvedText("deny", vi: false), "Declined.")
+        XCTAssertEqual(AgentWebSocketClient.resolvedText("approve", vi: true), "Đã đồng ý.")
+        let client = try read("BroBuddyApp/Services/AgentWebSocketClient.swift")
+        for old in ["neural", "OPERATOR COMMAND", "VOICE SYNTHESIS", "GATEKEEPER", "EXECUTION FAULT", "ABORT SIGNAL",
+                    "HITL DECISION", "BROBUDDY REASONING", "ONLINE //"] {
+            XCTAssertFalse(client.contains(old), "chat feed still says \(old)")
+        }
+        XCTAssertFalse(PhoneLook.on, "the Mac keeps its own layouts unless a snapshot asks for the iPhone ones")
+    }
 }

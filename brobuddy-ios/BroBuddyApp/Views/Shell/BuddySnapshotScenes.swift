@@ -21,6 +21,22 @@ enum BuddySnapshotScenes {
             shell(.home, items: sampleConversation, mood: .approval, dark: true)
             SecurityApprovalModal(request: sampleApproval) { _, _, _ in }
         })))
+        // Chat-feed copy after the BroBuddy wording pass (no connect bubble, no HUD labels), EN and VI.
+        for (vi, dark) in [(false, false), (false, true), (true, false)] {
+            let feed: [HUDFeedItem] = [
+                HUDFeedItem(kind: .userCommand, title: "You", detail: vi ? "Lên kế hoạch thứ Bảy" : "Plan my Saturday"),
+                HUDFeedItem(kind: .systemStatus, title: "Stopped", detail: vi ? "Đã hủy tin nhắn." : "Message cancelled."),
+                HUDFeedItem(kind: .userCommand, title: "You", detail: vi ? "Dọn thư mục Tải về giúp" : "Clean up my Downloads folder"),
+                HUDFeedItem(kind: .brobuddyVoice, title: "BroBuddy", detail: vi ? "Đang nói…" : "Speaking…"),
+                HUDFeedItem(kind: .securityAlert, title: "Needs your OK",
+                            detail: vi ? "Đang chờ bạn đồng ý: Xóa 214 tệp trong ~/Downloads" : "Waiting for your OK: Deletes 214 files in ~/Downloads"),
+                // What AgentWebSocketClient.appendStopped leaves after decline + task cancelled: one line.
+                HUDFeedItem(kind: .securityAlert, title: "Answered",
+                            detail: vi ? "Đã từ chối nên BroBuddy dừng lại." : "Declined, so BroBuddy stopped."),
+            ]
+            let tag = (vi ? "vi-" : "") + (dark ? "dark" : "light")
+            scenes.append(("chat-feed-\(tag)", dark, size, AnyView(shell(.home, items: feed, dark: dark, vi: vi))))
+        }
         scenes.append(("settings-light", false, size, AnyView(shell(.settings, items: nil))))
         scenes.append(("settings-dark", true, size, AnyView(shell(.settings, items: nil, dark: true))))
         scenes.append(("voice-light", false, size, AnyView(shell(.voice, items: nil))))

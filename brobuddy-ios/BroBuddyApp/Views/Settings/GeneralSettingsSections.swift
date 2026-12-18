@@ -90,19 +90,24 @@ struct ProfileAvatarCard: View {
     @State private var showPhotoPicker: Bool = false
 
     var body: some View {
-        #if os(macOS)
         macBody
-        #else
-        sharedBody
+        #if os(iOS)
+        .fileImporter(isPresented: $showPhotoPicker, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first, url.startAccessingSecurityScopedResource() {
+                defer { url.stopAccessingSecurityScopedResource() }
+                if let data = try? Data(contentsOf: url) { customStore.setCustomAvatar(from: data) }
+            }
+        }
         #endif
     }
 
-    #if os(macOS)
-    /// Desktop: pick a BroBuddy pose (or your own photo).
+    /// Pick a BroBuddy pose (or your own photo).
     private var macBody: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Pick a BroBuddy face, or use your own photo.").font(Buddy.text(12.5)).foregroundStyle(Buddy.inkSoft)
-            HStack(spacing: 12) {
+            Text(PhoneLook.on && UserDefaults.standard.string(forKey: "jarvis.appLanguage") == "vi"
+                 ? "Chọn một gương mặt BroBuddy, hoặc dùng ảnh của bạn." : "Pick a BroBuddy face, or use your own photo.")
+                .font(Buddy.text(PhoneLook.on ? 14 : 12.5)).foregroundStyle(Buddy.inkSoft)
+            PhoneRow(spacing: 12) {
                     ForEach(UserCustomizationStore.mascotPresets, id: \.self) { preset in
                         let on = customStore.customAvatarBase64 == nil
                             && UserCustomizationStore.mascotPose(for: customStore.avatarSymbol) == UserCustomizationStore.mascotPose(for: preset)
@@ -121,7 +126,7 @@ struct ProfileAvatarCard: View {
                         .accessibilityAddTraits(on ? [.isSelected] : [])
                     }
                     // Your own photo, as the seventh tile.
-                    Button { pickCustomPhotoMac() } label: {
+                    Button { pickCustomPhoto() } label: {
                         Group {
                             if customStore.customAvatarBase64 != nil {
                                 BroBuddyUserAvatarView(size: 56)
@@ -143,109 +148,15 @@ struct ProfileAvatarCard: View {
                         Button { withAnimation { customStore.removeCustomAvatar() } } label: { Label("Remove photo", systemImage: "trash") }
                             .settingsButton()
                     }
-                    Spacer(minLength: 0)
             }
         }
     }
-    #endif
 
-    private var sharedBody: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 16) {
-                BroBuddyUserAvatarView(size: 56)
-                    .shadow(color: BroBuddyTheme.cyanPrimary.opacity(0.3), radius: 8)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(customStore.customAvatarBase64 != nil ? "Custom Photo" : "SF Symbol Preset")
-                        .font(.headline)
-                    Text("Select a symbol preset below or upload a custom image.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                #if os(macOS)
-                Button {
-                    pickCustomPhotoMac()
-                } label: {
-                    Label("Choose Photo…", systemImage: "photo")
-                }
-                .settingsButton()
-                #else
-                Button {
-                    showPhotoPicker = true
-                } label: {
-                    Label("Choose Photo…", systemImage: "photo")
-                }
-                .settingsButton()
-                #endif
-
-                if customStore.customAvatarBase64 != nil {
-                    Button(role: .destructive) {
-                        withAnimation {
-                            customStore.removeCustomAvatar()
-                        }
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .settingsButton()
-                    .help("Reset to Symbol")
-                }
-            }
-
-            Divider()
-
-            Text("PRESET SYMBOLS")
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundStyle(.secondary)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(UserCustomizationStore.presetSymbols, id: \.self) { sym in
-                        let isSelected = customStore.avatarSymbol == sym && customStore.customAvatarBase64 == nil
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                customStore.removeCustomAvatar()
-                                customStore.avatarSymbol = sym
-                            }
-                        } label: {
-                            ZStack {
-                                Circle()
-                                    .fill(isSelected ? BroBuddyTheme.cyanPrimary.opacity(0.2) : Color.primary.opacity(0.04))
-                                    .frame(width: 44, height: 44)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(isSelected ? BroBuddyTheme.cyanPrimary : Color.clear, lineWidth: 2)
-                                    )
-
-                                Image(systemName: sym)
-                                    .font(.system(size: 20))
-                                    .foregroundColor(isSelected ? BroBuddyTheme.cyanPrimary : .secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-        }
-        .padding(.vertical, 4)
+    private func pickCustomPhoto() {
         #if os(iOS)
-        .fileImporter(
-            isPresented: $showPhotoPicker,
-            allowedContentTypes: [.image],
-            allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                if url.startAccessingSecurityScopedResource() {
-                    defer { url.stopAccessingSecurityScopedResource() }
-                    if let data = try? Data(contentsOf: url) {
-                        customStore.setCustomAvatar(from: data)
-                    }
-                }
-            }
-        }
+        showPhotoPicker = true
+        #else
+        pickCustomPhotoMac()
         #endif
     }
 
@@ -267,9 +178,8 @@ struct ThemeAccentCard: View {
     @ObservedObject private var customStore = UserCustomizationStore.shared
 
     var body: some View {
-        #if os(macOS)
-        // Desktop: BroBuddy themes as swatch chips; every swatch has a ring so none vanishes on white.
-        HStack(spacing: 10) {
+        // BroBuddy themes as swatch chips; every swatch has a ring so none vanishes on white.
+        PhoneRow(spacing: 10) {
             ForEach(BroBuddyThemeAccent.desktopOrder) { accent in
                 let on = customStore.themeAccent == accent
                 Button {
@@ -282,7 +192,7 @@ struct ThemeAccentCard: View {
                             .foregroundStyle(on ? Buddy.ink : Buddy.inkSoft)
                         if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(accent.secondaryColor) }
                     }
-                    .padding(.horizontal, 12).frame(height: 34)
+                    .padding(.horizontal, 12).frame(height: PhoneLook.on ? 44 : 34)
                     .background(Capsule().fill(on ? accent.primaryColor.opacity(0.14) : Buddy.surfaceSoft))
                     .overlay(Capsule().strokeBorder(on ? accent.primaryColor : Buddy.line, lineWidth: on ? 1.5 : 1))
                     .contentShape(Capsule())
@@ -291,56 +201,65 @@ struct ThemeAccentCard: View {
                 .accessibilityAddTraits(on ? [.isSelected] : [])
             }
         }
-        #else
-        sharedBody
-        #endif
-    }
-
-    private var sharedBody: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Select an interface accent palette.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(BroBuddyThemeAccent.allCases) { accent in
-                        let isSelected = customStore.themeAccent == accent
-                        Button {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                                customStore.themeAccent = accent
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(accent.primaryColor)
-                                    .frame(width: 14, height: 14)
-                                    .shadow(color: accent.primaryColor.opacity(0.4), radius: 4)
-
-                                Text(accent.displayName)
-                                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                                    .foregroundColor(isSelected ? .primary : .secondary)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(isSelected ? accent.primaryColor.opacity(0.18) : Color.primary.opacity(0.04))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(isSelected ? accent.primaryColor : Color.primary.opacity(0.08), lineWidth: 1.5)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-        }
-        .padding(.vertical, 4)
     }
 }
+
+/// One fixed row on the Mac; on the iPhone the chips wrap onto new lines instead of being cut off.
+struct PhoneRow<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        let layout = PhoneLook.on ? AnyLayout(PhoneFlowLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
+        layout { content() }
+    }
+}
+
+/// Left-aligned wrapping row (iOS 16 Layout).
+struct PhoneFlowLayout: Layout {
+    var spacing: CGFloat
+
+    init(spacing: CGFloat) { self.spacing = spacing }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let width = rows.map { $0.width }.max() ?? 0
+        let height = rows.map { $0.height }.reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            if size.width == 0 && size.height == 0 { continue } // spacers
+            let extra = rows[rows.count - 1].items.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
+            if extra > width && !rows[rows.count - 1].items.isEmpty {
+                rows.append(Row(items: [index], width: size.width, height: size.height))
+            } else {
+                rows[rows.count - 1].items.append(index)
+                rows[rows.count - 1].width = extra
+                rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+            }
+        }
+        return rows
+    }
+}
+
 
 struct PresentationCard: View {
     @Binding var settings: ServerConnectionSettings
@@ -353,19 +272,23 @@ struct PresentationCard: View {
     ]
     #else
     static let fullWidthAppearance = true
-    static let appearanceItems = [
-        AppleSegmentedItem("dark", title: "Dark", icon: "moon.fill"),
-        AppleSegmentedItem("light", title: "Light", icon: "sun.max.fill")
-    ]
+    static var appearanceItems: [AppleSegmentedItem<String>] { phoneAppearanceItems }
     #endif
+
+    /// iPhone: porcelain-sky "Light" and the "Twilight" dark look, in the app language.
+    static var phoneAppearanceItems: [AppleSegmentedItem<String>] {
+        let vi = UserDefaults.standard.string(forKey: "jarvis.appLanguage") == "vi"
+        return [AppleSegmentedItem("light", title: vi ? "Sáng" : "Light", icon: "sun.max.fill"),
+                AppleSegmentedItem("dark", title: vi ? "Tối" : "Dark", icon: "moon.fill")] // "Twilight" is a theme chip
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             AppleSegmentedControl(
                 selection: $settings.appearance,
-                items: Self.appearanceItems,
-                controlHeight: 32,
-                fullWidth: Self.fullWidthAppearance
+                items: PhoneLook.on ? Self.phoneAppearanceItems : Self.appearanceItems,
+                controlHeight: PhoneLook.on ? 40 : 32,
+                fullWidth: PhoneLook.on || Self.fullWidthAppearance
             )
             .onChange(of: settings.appearance) { _ in
                 KeychainHelper.saveConnectionSettings(settings)
@@ -375,38 +298,15 @@ struct PresentationCard: View {
             #endif
 
             #if !os(macOS)
-            Divider()
-
-            Toggle(isOn: $settings.hideChatOnNewCommand) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Hide previous chat on new command")
-                    Text("Replace the last conversation and spoken line when sending a new prompt.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .onChange(of: settings.hideChatOnNewCommand) { _ in
-                KeychainHelper.saveConnectionSettings(settings)
-            }
-
-            Divider()
-
-            Toggle(isOn: $settings.showTerminalInHUD) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Show terminal & tool outputs")
-                    Text("Display agent thought cards, terminal runs, and tool results in the HUD feed.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            Divider().overlay(Buddy.line)
+            ChatBehaviourCard(settings: $settings, vi: UserDefaults.standard.string(forKey: "jarvis.appLanguage") == "vi")
             #endif
         }
         .padding(.vertical, 4)
     }
 }
 
-#if os(macOS)
-/// Desktop: the two chat-behaviour switches get their own card, in plain words.
+/// The two chat-behaviour switches, in plain words (Mac card, iPhone Look and chat).
 struct ChatBehaviourCard: View {
     @Binding var settings: ServerConnectionSettings
     var vi: Bool
@@ -433,8 +333,6 @@ struct ChatBehaviourCard: View {
         }
     }
 }
-
-#endif
 
 struct HUDShortcutsCard: View {
     var onOpenMacScreen: (() -> Void)?
@@ -464,13 +362,7 @@ struct HUDShortcutsCard: View {
 
             if onOpenKnowledge != nil {
                 Button { onOpenKnowledge?() } label: {
-                    Label("Knowledge", systemImage: {
-                        #if os(macOS)
-                        return "point.3.connected.trianglepath.dotted" // the Mac's Knowledge glyph; no AI sparkles
-                        #else
-                        return "sparkles"
-                        #endif
-                    }())
+                    Label("Knowledge", systemImage: "point.3.connected.trianglepath.dotted")
                         .frame(maxWidth: .infinity)
                 }
                 .settingsButton()

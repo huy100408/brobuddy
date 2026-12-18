@@ -14,6 +14,17 @@ enum ScreenshotDemo {
         return Int(args[i + 1])
     }
 
+    /// `-BroBuddyDemoAppearance light|dark` renders either look without touching saved settings.
+    static var appearance: String? { value(after: "-BroBuddyDemoAppearance") }
+    /// `-BroBuddyDemoTab chat|computer|settings|account|pairing` opens that screen first.
+    static var tab: String? { value(after: "-BroBuddyDemoTab") }
+
+    private static func value(after flag: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
     static let user = AccountUser(id: "demo", email: "you@icloud.com", name: "Huy", avatarUrl: "", quotaRemaining: nil)
 
     /// Only what the phone really does on its own (answer questions, search the web): no calendar,

@@ -73,9 +73,14 @@ final class OnboardingPermissionService: ObservableObject {
     #if DEBUG
     /// Snapshots: fixed statuses, no system calls.
     func seed(_ statuses: [String: String]) { self.statuses = statuses }
+    /// Offscreen iPhone snapshots: skip system permission calls (they crash the unbundled binary).
+    static var frozen = false
     #endif
 
     func refresh(settings: ServerConnectionSettings) async {
+        #if DEBUG
+        if Self.frozen { return }
+        #endif
         statuses["microphone"] = label(AVCaptureDevice.authorizationStatus(for: .audio))
         switch SFSpeechRecognizer.authorizationStatus() {
         case .authorized: statuses["speech"] = "Granted"

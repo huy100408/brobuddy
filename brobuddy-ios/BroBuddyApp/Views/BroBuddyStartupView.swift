@@ -78,190 +78,13 @@ public struct BroBuddyStartupView: View {
         self.audioPlayer = audioPlayer
         self.serverManager = serverManager
         self.settings = settings
-        self.honorific = honorific.isEmpty ? "Sir" : honorific
+        self.honorific = honorific
         self.onComplete = onComplete
     }
 
     public var body: some View {
         ZStack {
-            #if os(macOS)
             buddyStage
-            #else
-            // Apple-style deep backdrop with subtle ambient light
-            Color.black
-                .ignoresSafeArea()
-
-            RadialGradient(
-                colors: [
-                    Color(red: 0.06, green: 0.16, blue: 0.28).opacity(0.35),
-                    Color.black.opacity(0.85),
-                    Color.black
-                ],
-                center: .center,
-                startRadius: 40,
-                endRadius: 520
-            )
-            .ignoresSafeArea()
-
-            VStack(spacing: 32) {
-                Spacer()
-
-                // Phase 1: staged startup with real progress
-                if phase == .loading {
-                    loadingContent
-                        .transition(.opacity)
-                }
-
-                // Phase 2: Verified Online Visual Confirmation
-                if phase == .verified {
-                    VStack(spacing: 16) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 44))
-                            .foregroundStyle(Color.green)
-                            .shadow(color: Color.green.opacity(0.55), radius: 14)
-
-                        VStack(spacing: 6) {
-                            Text("BROBUDDY CORE ONLINE")
-                                .font(.system(size: 14, weight: .bold, design: .monospaced))
-                                .tracking(3.2)
-                                .foregroundStyle(Color.white)
-
-                            Text("Local configuration checked")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.72))
-                        }
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                }
-
-                // Phase 2: Apple Motion Graphics "BroBuddy" Wordmark Pop
-                if phase == .brobuddyPop || phase == .authorReveal {
-                    VStack(spacing: 18) {
-                        ZStack {
-                            // Expanding circular wavefront shockwave when letters lock in
-                            Circle()
-                                .stroke(
-                                    BroBuddyTheme.cyanPrimary.opacity(0.85),
-                                    lineWidth: 2
-                                )
-                                .frame(width: 140, height: 140)
-                                .scaleEffect(shockwaveScale)
-                                .opacity(shockwaveOpacity)
-
-                            // Delicate ambient halo behind entire wordmark
-                            HStack(spacing: 2) {
-                                ForEach(0..<letters.count, id: \.self) { i in
-                                    Text(letters[i])
-                                        .font(.system(size: 50, weight: .bold, design: .default))
-                                        .foregroundColor(BroBuddyTheme.cyanPrimary.opacity(letterGlows[i] * 0.45))
-                                        .blur(radius: 22)
-                                        .scaleEffect(letterScales[i] * 1.1)
-                                }
-                            }
-
-                            // High-fidelity Apple Titanium Typography with Kinetic Pop
-                            HStack(spacing: 2) {
-                                ForEach(0..<letters.count, id: \.self) { i in
-                                    ZStack {
-                                        Text(letters[i])
-                                            .font(.system(size: 50, weight: .bold, design: .default))
-                                            .foregroundStyle(
-                                                LinearGradient(
-                                                    colors: [
-                                                        Color.white,
-                                                        Color(white: 0.96),
-                                                        Color(white: 0.80)
-                                                    ],
-                                                    startPoint: .top,
-                                                    endPoint: .bottom
-                                                )
-                                            )
-                                            .overlay(
-                                                LinearGradient(
-                                                    colors: [.clear, Color.white.opacity(0.85), .clear],
-                                                    startPoint: .leading,
-                                                    endPoint: .trailing
-                                                )
-                                                .frame(width: 80)
-                                                .offset(x: shimmerOffset - CGFloat(i * 18))
-                                                .mask(
-                                                    Text(letters[i])
-                                                        .font(.system(size: 50, weight: .bold, design: .default))
-                                                )
-                                            )
-                                            .shadow(color: Color.black.opacity(0.55), radius: 12, y: 5)
-                                    }
-                                    .scaleEffect(letterScales[i])
-                                    .offset(y: letterOffsets[i])
-                                    .rotation3DEffect(.degrees(letterRotations[i]), axis: (x: 1, y: 0, z: 0))
-                                    .opacity(letterOpacities[i])
-                                }
-                            }
-                        }
-                        .scaleEffect(titleScale)
-                        .opacity(titleOpacity)
-
-                        Text("AUTONOMOUS CONTROL SYSTEM")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .tracking(4.2)
-                            .foregroundStyle(Color.white.opacity(0.65))
-                            .opacity(subtitleOpacity)
-
-                        if coreStatus != .verified {
-                            Text(coreStatus.message)
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.55))
-                                .opacity(subtitleOpacity)
-                        }
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                }
-
-                // Phase 3: Apple HIG Frosted Pill (GitHub mark & Author)
-                if phase == .authorReveal {
-                    VStack(spacing: 10) {
-                        HStack(spacing: 9) {
-                            GitHubMarkView()
-                                .frame(width: 16, height: 16)
-                                .foregroundColor(.white)
-
-                            Text("huy100408")
-                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(
-                            Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-                        )
-
-                        Text("Built by Brian Nguyen")
-                            .font(.system(size: 11.5, weight: .regular))
-                            .foregroundStyle(.secondary)
-                    }
-                    .opacity(authorOpacity)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-
-                Spacer()
-
-                // Skip Hint
-                #if os(iOS)
-                Text("Tap anywhere to continue")
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(.tertiary)
-                    .padding(.bottom, 24)
-                    .opacity(phase == .authorReveal ? 0.6 : 0.0)
-                #else
-                Text("Click anywhere to continue")
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(.tertiary)
-                    .padding(.bottom, 24)
-                    .opacity(phase == .authorReveal ? 0.6 : 0.0)
-                #endif
-            }
-            #endif
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -283,148 +106,6 @@ public struct BroBuddyStartupView: View {
             timerTask?.cancel()
             greetingTask?.cancel()
         }
-    }
-
-    // MARK: Loading phase
-
-    private var loadingContent: some View {
-        let failed = serverManager.hasStartupError || checkpointError
-        return VStack(spacing: 26) {
-            loaderOrb(failed: failed)
-
-            VStack(spacing: 6) {
-                Text(failed ? "Startup needs attention" : checkpoint == 0 ? serverManager.stage.title : checkpointMessage)
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                    .tracking(1.5)
-                    .foregroundStyle(Color.white)
-                Text(checkpoint == 0 ? serverManager.statusMessage : checkpointMessage)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.white.opacity(0.66))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: serverManager.statusMessage)
-
-            if failed {
-                errorCard
-            } else {
-                VStack(spacing: 14) {
-                    progressBar
-                    stageSteps
-                }
-                .transition(.opacity)
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func loaderOrb(failed: Bool) -> some View {
-        let tint = failed ? BroBuddyTheme.amberWarning : BroBuddyTheme.cyanPrimary
-        return ZStack {
-            Circle()
-                .fill(tint.opacity(0.12))
-                .frame(width: 96, height: 96)
-                .blur(radius: 20)
-
-            Circle()
-                .trim(from: 0.15, to: failed ? 0.15 : 0.85)
-                .stroke(
-                    AngularGradient(
-                        colors: [tint.opacity(0.1), tint, tint.opacity(0.2)],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
-                )
-                .frame(width: 68, height: 68)
-                .rotationEffect(.degrees(isLoaderRotating && !reduceMotion && !failed ? 360 : 0))
-                .animation(
-                    reduceMotion || failed ? nil : .linear(duration: 1.8).repeatForever(autoreverses: false),
-                    value: isLoaderRotating
-                )
-
-            if failed {
-                Image(systemName: "exclamationmark")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(tint)
-            } else {
-                Circle()
-                    .fill(tint)
-                    .frame(width: 14, height: 14)
-                    .shadow(color: tint.opacity(0.85), radius: 8)
-                    .scaleEffect(isLoaderPulsing && !reduceMotion ? 1.18 : 0.95)
-                    .animation(
-                        reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                        value: isLoaderPulsing
-                    )
-            }
-        }
-        .onAppear {
-            isLoaderRotating = true
-            isLoaderPulsing = true
-        }
-    }
-
-    private var progressBar: some View {
-        let value = Double(checkpoint) / 4
-        return GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.10))
-                Capsule()
-                    .fill(LinearGradient(
-                        colors: [BroBuddyTheme.cyanPrimary.opacity(0.7), BroBuddyTheme.cyanPrimary],
-                        startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(6, geo.size.width * value))
-                    .shadow(color: BroBuddyTheme.cyanPrimary.opacity(0.5), radius: 5)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: value)
-            }
-        }
-        .frame(width: 240, height: 4)
-        .accessibilityElement()
-        .accessibilityLabel("Startup progress")
-        .accessibilityValue("\(Int(value * 100)) percent")
-    }
-
-    private var stageSteps: some View {
-        let steps = ["Server", "AI config", "Voice", "Permissions"]
-        return HStack(spacing: 12) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, name in
-                Label(name, systemImage: index < checkpoint ? "checkmark.circle.fill" : "circle")
-                    .font(.caption)
-                    .foregroundStyle(index < checkpoint ? BroBuddyTheme.cyanPrimary : Color.white.opacity(0.6))
-            }
-        }
-    }
-
-    private var errorCard: some View {
-        VStack(spacing: 12) {
-            if !serverManager.errorDetails.isEmpty {
-                Text(serverManager.errorDetails)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
-            }
-            HStack(spacing: 12) {
-                Button {
-                    retryServerLaunch()
-                } label: {
-                    Label("Retry", systemImage: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(BroBuddyTheme.cyanPrimary)
-                .controlSize(.regular)
-
-                Button {
-                    fadeOutAndDismiss()
-                } label: {
-                    Text("Continue anyway").font(.system(size: 12))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-            }
-        }
-        .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
 
     private func startSequence() {
@@ -560,13 +241,9 @@ public struct BroBuddyStartupView: View {
             ) ?? name
             return "Xin chào\(address.isEmpty ? "" : ", \(address)"). BroBuddy đã sẵn sàng."
         }
-        #if os(macOS)
-        // Same friendly name as Home and Settings → You; never "Sir".
+        // Same friendly name as Home and Settings; never "Sir".
         let who = BuddyGreeting.englishName(defaults: defaults)
         return "Hello\(who.isEmpty ? "" : ", \(who)"). BroBuddy is ready."
-        #else
-        return "Hello\(honorific.isEmpty ? "" : ", \(honorific)"). BroBuddy is ready."
-        #endif
     }
 
     private func checkServices() async -> Bool {
@@ -612,8 +289,7 @@ public struct BroBuddyStartupView: View {
 
 }
 
-#if os(macOS)
-// MARK: - BroBuddy desktop look (same phases, same checks, porcelain-sky stage)
+// MARK: - BroBuddy look (same phases, same checks, porcelain-sky stage) on the Mac and the iPhone
 
 extension BroBuddyStartupView {
     private var failedStartup: Bool { serverManager.hasStartupError || checkpointError }
@@ -624,6 +300,8 @@ extension BroBuddyStartupView {
         return .normal
     }
 
+    private var phone: Bool { PhoneLook.on }
+
     private var vi: Bool { UserDefaults.standard.string(forKey: "jarvis.appLanguage") == "vi" }
 
     @ViewBuilder
@@ -631,8 +309,8 @@ extension BroBuddyStartupView {
         BuddySkyBackground()
         VStack(spacing: 20) {
             Spacer()
-            BuddyMascot(pose: stagePose, size: BuddyMascot.heroSize)
-                .buddyHeroInsets()
+            BuddyMascot(pose: stagePose, size: phone ? 250 : BuddyMascot.heroSize)
+                .buddyHeroInsets(phone ? 250 : BuddyMascot.heroSize)
 
             switch phase {
             case .loading:
@@ -647,7 +325,8 @@ extension BroBuddyStartupView {
             case .brobuddyPop, .authorReveal, .complete:
                 VStack(spacing: 12) {
                     buddyWordmark
-                    Text(vi ? "Bạn đồng hành AI dễ thương trên máy Mac" : "Your cute AI buddy for the Mac")
+                    Text(phone ? (vi ? "Bạn đồng hành AI dễ thương, ngay trên iPhone" : "Your cute AI buddy, right on your iPhone")
+                               : (vi ? "Bạn đồng hành AI dễ thương trên máy Mac" : "Your cute AI buddy for the Mac"))
                         .font(Buddy.text(15, .medium)).foregroundStyle(Buddy.inkSoft)
                         .opacity(subtitleOpacity)
                     if coreStatus != .verified {
@@ -670,9 +349,11 @@ extension BroBuddyStartupView {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
             promises
-                .padding(.top, 26)
+                .padding(.top, phone ? 12 : 26)
+                .padding(.horizontal, phone ? 20 : 0)
             Spacer()
-            Text(vi ? "Bấm vào đâu cũng được để tiếp tục" : "Click anywhere to continue")
+            Text(phone ? (vi ? "Chạm vào đâu cũng được để tiếp tục" : "Tap anywhere to continue")
+                       : (vi ? "Bấm vào đâu cũng được để tiếp tục" : "Click anywhere to continue"))
                 .font(Buddy.text(11.5))
                 .foregroundStyle(Buddy.inkFaint)
                 .padding(.bottom, 20)
@@ -682,7 +363,23 @@ extension BroBuddyStartupView {
 
     /// The three promises from the website, so the wait is not an empty screen.
     /// Copy is kept to one title line + one body line so the three cards wrap identically.
-    private var promises: some View {
+    @ViewBuilder private var promises: some View {
+        if phone {
+            // What the phone really does (App Store 2.3): talk or type, two languages, an optional Mac.
+            VStack(spacing: 10) {
+                promise("mic.fill", vi ? "Nói hoặc gõ" : "Talk or type",
+                        vi ? "Giữ nút và nói chuyện." : "Hold the button and chat.")
+                promise("character.bubble.fill", vi ? "Song ngữ" : "Bilingual",
+                        vi ? "Tiếng Việt và tiếng Anh." : "English and Tiếng Việt.")
+                promise("laptopcomputer", vi ? "Nối với Mac khi muốn" : "Pairs with your Mac",
+                        vi ? "Không bắt buộc, khi nào bạn thích." : "Optional, whenever you like.")
+            }
+        } else {
+            desktopPromises
+        }
+    }
+
+    private var desktopPromises: some View {
         HStack(spacing: 12) {
             promise("hand.raised.fill", vi ? "Hỏi trước khi làm" : "Asks before it acts",
                     vi ? "Việc nhạy cảm chờ bạn." : "Risky steps wait for you.")
@@ -706,7 +403,7 @@ extension BroBuddyStartupView {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: phone ? nil : .infinity, alignment: .topLeading)
         .buddySurface(radius: 16)
     }
 
@@ -734,12 +431,15 @@ extension BroBuddyStartupView {
     private var buddyLoading: some View {
         VStack(spacing: 14) {
             Text(failedStartup ? (vi ? "Khởi động cần bạn xem qua" : "Startup needs a hand")
+                 : phone ? (vi ? "Đang đánh thức BroBuddy…" : "Waking up BroBuddy…")
                  : checkpoint == 0 ? serverManager.stage.title : checkpointMessage)
                 .font(Buddy.display(20, .bold)).foregroundStyle(Buddy.ink)
                 .multilineTextAlignment(.center)
-            Text(checkpoint == 0 ? serverManager.statusMessage : checkpointMessage)
-                .font(Buddy.text(13)).foregroundStyle(Buddy.inkSoft)
-                .multilineTextAlignment(.center).frame(maxWidth: 460)
+            if !phone {
+                Text(checkpoint == 0 ? serverManager.statusMessage : checkpointMessage)
+                    .font(Buddy.text(13)).foregroundStyle(Buddy.inkSoft)
+                    .multilineTextAlignment(.center).frame(maxWidth: 460)
+            }
             if failedStartup {
                 if !serverManager.errorDetails.isEmpty {
                     Text(serverManager.errorDetails).font(Buddy.mono(11)).foregroundStyle(Buddy.inkFaint)
@@ -756,6 +456,8 @@ extension BroBuddyStartupView {
                         .accessibilityElement()
                         .accessibilityLabel("Startup progress")
                         .accessibilityValue(checkpoint == 0 ? "Starting" : "\(checkpoint * 25) percent")
+                    // The phone has no server to start: a calm bar, no checklist.
+                    if !phone {
                     HStack(spacing: 8) {
                         ForEach(Array(["Server", "AI config", "Voice", "Permissions"].enumerated()), id: \.offset) { index, name in
                             let done = index < checkpoint, active = index == checkpoint
@@ -771,14 +473,15 @@ extension BroBuddyStartupView {
                             .overlay(Capsule().strokeBorder(done ? .clear : (active ? Buddy.accent : Buddy.inkFaint.opacity(0.45)), lineWidth: active ? 1.5 : 1))
                         }
                     }
+                    }
                 }
-                .frame(width: 480)
+                .frame(maxWidth: 480)
+                .padding(.horizontal, phone ? 20 : 0)
             }
         }
         .accessibilityElement(children: .contain)
     }
 }
-#endif
 
 /// Vector GitHub Invertocat logo
 private struct GitHubMarkView: View {

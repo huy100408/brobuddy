@@ -5,18 +5,18 @@ import SwiftUI
 extension SettingsView {
     var aiProviderCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LabeledContent("Key Status") {
+            LabeledContent(tx("Key", "Khóa")) {
                 if providerSettings.apiKeyConfigured {
                     Label("Configured in Keychain", systemImage: "checkmark.shield.fill")
                         .foregroundStyle(.green)
                 } else {
-                    Text("No key (local loopback)")
+                    Text(tx("No key (on this computer)", "Không cần khóa (trên máy này)"))
                         .foregroundStyle(.secondary)
                 }
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("API Base URL")
+                Text(tx("AI address (base URL)", "Địa chỉ AI (base URL)"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextField("http://127.0.0.1:20128/v1", text: $providerBaseURL)
@@ -33,12 +33,12 @@ extension SettingsView {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("API Key")
+                    Text(tx("API key", "Khóa API"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
                     if providerSettings.apiKeyConfigured && !clearApiKeyOnSave {
-                        Button("Clear Saved Key") {
+                        Button(tx("Clear saved key", "Xóa khóa đã lưu")) {
                             clearApiKeyOnSave = true
                             providerApiKey = ""
                         }
@@ -51,13 +51,13 @@ extension SettingsView {
                 SecureField(
                     providerSettings.apiKeyConfigured && !clearApiKeyOnSave
                         ? "•••••••••••••••• (Saved in Keychain)"
-                        : "Enter API key or leave blank",
+                        : tx("Enter API key or leave blank", "Nhập khóa API hoặc để trống"),
                     text: $providerApiKey
                 )
                 .settingsField()
 
                 if clearApiKeyOnSave {
-                    Text("Key will be cleared on save.")
+                    Text(tx("The key is cleared when you save.", "Khóa sẽ bị xóa khi bạn lưu."))
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
@@ -65,7 +65,7 @@ extension SettingsView {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Model Identifier")
+                    Text(tx("Model", "Mô hình"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -78,7 +78,7 @@ extension SettingsView {
                             } else {
                                 Image(systemName: "arrow.triangle.2.circlepath")
                             }
-                            Text("Discover")
+                            Text(tx("Find models", "Tìm mô hình"))
                         }
                     }
                     .font(.caption)
@@ -112,7 +112,7 @@ extension SettingsView {
                     if isSavingSettings {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text("Apply AI Config")
+                        Text(tx("Save AI", "Lưu AI"))
                     }
                 }
                 .settingsPrimaryButton()
@@ -124,7 +124,7 @@ extension SettingsView {
                     if isTestingAI {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text("Test Connection")
+                        Text(tx("Test", "Kiểm tra"))
                     }
                 }
                 .settingsButton()
@@ -135,7 +135,7 @@ extension SettingsView {
                 HStack(spacing: 8) {
                     Image(systemName: result.success ? "checkmark.circle.fill" : "xmark.circle.fill")
                         .foregroundStyle(result.success ? .green : .red)
-                    Text(result.response ?? result.error ?? (result.success ? "Connection verified" : "Test failed"))
+                    Text(result.response ?? result.error ?? (result.success ? tx("It works!", "Hoạt động tốt!") : tx("Test failed", "Kiểm tra thất bại")))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -148,11 +148,12 @@ extension SettingsView {
         VStack(alignment: .leading, spacing: 14) {
             Toggle(isOn: $safeMode) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Safe Mode")
+                    Text(tx("Safe mode", "Chế độ an toàn"))
                         .font(.body.weight(.medium))
                     Text(safeMode
-                         ? "On: BroBuddy only answers, searches the web, and runs simple commands (weather, time, routes, charts, music, open apps, volume). No terminal, files, screen, typing or personal data."
-                         : "Off: BroBuddy can use every tool you allow below.")
+                         ? tx("On: BroBuddy only answers, searches the web, and runs simple commands (weather, time, routes, charts, music, open apps, volume). No terminal, files, screen, typing or personal data.",
+                              "Bật: BroBuddy chỉ trả lời, tìm trên web và chạy lệnh đơn giản (thời tiết, giờ, đường đi, biểu đồ, nhạc, mở ứng dụng, âm lượng). Không terminal, tệp, màn hình, gõ phím hay dữ liệu cá nhân.")
+                         : tx("Off: BroBuddy can use every tool you allow below.", "Tắt: BroBuddy được dùng mọi công cụ bạn cho phép bên dưới."))
                         .font(.subheadline)
                         .foregroundStyle(safeMode ? Color.green : Color.secondary)
                 }
@@ -163,9 +164,9 @@ extension SettingsView {
 
             Toggle(isOn: $computerUseEnabled) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Computer Use (Screen & Input Automation)")
+                    Text(tx("Use the Mac (screen and typing)", "Dùng máy Mac (màn hình và gõ phím)"))
                         .font(.body.weight(.medium))
-                    Text(computerUseEnabled ? "Active: Screenshots and system automation permitted." : "Disabled: Screen capture skipped; pure conversation mode.")
+                    Text(computerUseEnabled ? tx("On: BroBuddy may look at the screen and type for you.", "Bật: BroBuddy được xem màn hình và gõ giúp bạn.") : tx("Off: chat only, no screen.", "Tắt: chỉ trò chuyện, không xem màn hình."))
                         .font(.subheadline)
                         .foregroundStyle(computerUseEnabled ? Color.green : Color.secondary)
                 }
@@ -173,50 +174,15 @@ extension SettingsView {
             .onChange(of: computerUseEnabled) { _ in saveProviderSettings() }
 
             if computerUseEnabled {
-                Label("Direct accessibility automation (AppleScript System Events, keyboard shortcuts, commands) is prioritized over blind coordinate clicking.", systemImage: "bolt.shield.fill")
+                Label(tx("BroBuddy prefers shortcuts and app commands over clicking on screen spots.", "BroBuddy ưu tiên phím tắt và lệnh của ứng dụng thay vì bấm vào vị trí trên màn hình."), systemImage: "checkmark.shield.fill")
                     .font(.footnote)
                     .foregroundStyle(.blue)
             }
 
-            #if os(iOS)
-            Divider()
 
-            Toggle(isOn: $autoApprove) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("Autonomous Auto-Approve (Bypass Approvals)")
-                            .font(.body.weight(.medium))
-                        if autoApprove {
-                            Text("ACTIVE")
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.green.opacity(0.2))
-                                .foregroundStyle(.green)
-                                .clipShape(Capsule())
-                        }
-                    }
-                    Text(autoApprove ? "Autonomous mode enabled: approval dialogs are skipped so BroBuddy executes actions seamlessly. Full audit logging remains active." : "Standard mode: sensitive system actions pause for interactive human approval.")
-                        .font(.subheadline)
-                        .foregroundStyle(autoApprove ? Color.green : Color.secondary)
-                }
-            }
-            .onChange(of: autoApprove) { _ in saveProviderSettings() }
-
-            Divider()
-
-            Toggle(isOn: $turboMode) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Safe Turbo Mode (Streamlined Confirmations)")
-                        .font(.body.weight(.medium))
-                    Text(turboMode ? "Safe and reversible actions auto-run. Destructive actions still pause." : "Off: Every sensitive action pauses for explicit Approve / Deny.")
-                        .font(.subheadline)
-                        .foregroundStyle(turboMode ? Color.orange : Color.secondary)
-                }
-            }
-            .onChange(of: turboMode) { _ in saveProviderSettings() }
-            #endif
-
+            #if os(macOS)
+            // Retired auto-approve/turbo toggles are gone (server ignores them). The sudo password is
+            // desktop-only: a paired phone on plain HTTP is refused (403), so the iPhone never shows it.
             Divider()
 
             // Mac Administrator Password (for automated sudo execution)
@@ -269,6 +235,7 @@ extension SettingsView {
                         .foregroundStyle(.secondary)
                 }
             }
+            #endif
         }
         .padding(.vertical, 4)
     }

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// The one place tool names become friendly words (island, chat chips, menu bar).
@@ -197,7 +196,7 @@ enum BuddyToolLabel {
         "macro": Words(icon: "record.circle",
                        en: ("Running a macro", "Macro done", "The macro didn't work"),
                        vi: ("Đang chạy macro", "Macro chạy xong", "Macro chạy không được")),
-        "skill": Words(icon: "sparkles",
+        "skill": Words(icon: "puzzlepiece.extension.fill",
                        en: ("Getting a helper ready", "Helper's done", "The helper got stuck"),
                        vi: ("Đang nhờ trợ thủ", "Trợ thủ làm xong rồi", "Trợ thủ bị kẹt")),
         "apps": Words(icon: "link",
@@ -211,4 +210,3 @@ enum BuddyToolLabel {
                         vi: ("Đang suy nghĩ", "Nghĩ ra rồi", "Chưa nghĩ ra được")),
     ]
 }
-#endif
