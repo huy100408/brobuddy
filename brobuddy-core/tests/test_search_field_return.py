@@ -177,10 +177,10 @@ async def test_gatekeeper_probes_only_for_plain_return(tmp_path, monkeypatch):
     assert calls
 
 
-async def test_turbo_and_auto_approve_do_not_widen_the_exemption(tmp_path, monkeypatch):
+async def test_return_in_a_chat_field_still_asks(tmp_path, monkeypatch):
     async def probe():
         return field("AXTextArea", description="iMessage")
-    gate, cards = make_gate(tmp_path, monkeypatch, MESSAGES, probe, turbo_mode=True, auto_approve=True)
+    gate, cards = make_gate(tmp_path, monkeypatch, MESSAGES, probe)
     await gate.verify_action("press_key", {"key": "return"})
     assert len(cards) == 1
 

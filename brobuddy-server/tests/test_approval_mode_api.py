@@ -81,7 +81,7 @@ def test_settings_put_cannot_change_it(app):
     current = client.get("/api/settings", headers=bearer(TOKEN)).json()
     client.put("/api/settings", json={**current, "approval_mode": "full", "auto_approve": True}, headers=bearer(TOKEN))
     assert app.state.server_state.agent.gatekeeper.approval_mode == "auto"
-    assert app.state.server_state.agent.gatekeeper.auto_approve is False
+    assert not hasattr(app.state.server_state.agent.gatekeeper, "auto_approve")
 
 
 @pytest.mark.parametrize("saved,mode", [({"turbo_mode": True}, "auto"), ({"auto_approve": True}, "auto"),
@@ -94,7 +94,7 @@ def test_migration_from_old_switches(app, tmp_path, saved, mode):
                                 "computer_use_enabled": True, **saved}))
     s = ProviderSettings(agent=state.agent, manager=state.agent_ws_manager, path=path, secret_store=Secrets())
     assert s.public()["approval_mode"] == mode and state.agent.gatekeeper.approval_mode == mode
-    assert state.agent.gatekeeper.turbo_mode is False and state.agent.gatekeeper.auto_approve is False
+    assert "turbo_mode" not in s.public() and "auto_approve" not in s.public()
 
 
 class WS:

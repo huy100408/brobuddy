@@ -136,15 +136,15 @@ def make_gate(tmp_path, monkeypatch, bundle, **kw):
     ("press_key", {"key": "w", "modifiers": ["cmd"]}), ("press_key", {"key": "cmd+shift+delete"}),
     ("type_text", {"text": "hi\nthere"}),
 ])
-async def test_turbo_and_auto_approve_still_ask(tmp_path, monkeypatch, tool, args):
-    gate, cards = make_gate(tmp_path, monkeypatch, MESSAGES, turbo_mode=True, auto_approve=True)
+async def test_risky_keys_ask_in_auto_mode(tmp_path, monkeypatch, tool, args):
+    gate, cards = make_gate(tmp_path, monkeypatch, MESSAGES)
     ok, _reason, _args = await gate.verify_action(tool, args)
     assert ok and len(cards) == 1, "a human card must appear"
 
 
 @pytest.mark.asyncio
 async def test_plain_typing_does_not_prompt(tmp_path, monkeypatch):
-    gate, cards = make_gate(tmp_path, monkeypatch, MESSAGES, turbo_mode=True, auto_approve=True)
+    gate, cards = make_gate(tmp_path, monkeypatch, MESSAGES)
     ok, *_ = await gate.verify_action("type_text", {"text": "hi there"})
     assert ok and not cards
 

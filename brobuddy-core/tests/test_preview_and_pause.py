@@ -109,40 +109,12 @@ async def test_preview_now_runs_immediately_and_cancel_aborts_with_a_reason(tmp_
     assert gate.preview.pending == 0
 
 
-async def test_preview_timeout_never_auto_runs_something_that_needs_approval(tmp_path, monkeypatch):
-    # turbo would normally run a DANGEROUS shell command without a card; with no answer it must ask instead
-    gate, seen, cards = make_gate(tmp_path, monkeypatch, turbo_mode=True)
+async def test_preview_never_auto_runs_something_that_needs_approval(tmp_path, monkeypatch):
+    gate, seen, cards = make_gate(tmp_path, monkeypatch)
     gate.preview.configure(hold_ms=30)
     with modes.run_mode(modes.PREVIEW):
         ok, _r, _a = await gate.verify_action("write_file", {"path": str(tmp_path / "a.txt"), "content": "x"})
-    assert ok and len(cards) == 1, "no answer on a non-SAFE action goes through the approval card"
-    # and an answered "now" lets turbo proceed
-    cards.clear()
-    seen.clear()
-
-    async def answer():
-        while not previews(seen):
-            await asyncio.sleep(0.005)
-        gate.preview.resolve(previews(seen)[0].preview_id, "now")
-    gate.preview.configure(hold_ms=5000)
-    with modes.run_mode(modes.PREVIEW):
-        asyncio.create_task(answer())
-        ok, _r, _a = await gate.verify_action("write_file", {"path": str(tmp_path / "b.txt"), "content": "x"})
-    assert ok and not cards
-
-
-async def test_cancel_works_for_auto_approve_too(tmp_path, monkeypatch):
-    gate, seen, cards = make_gate(tmp_path, monkeypatch, auto_approve=True)
-    gate.preview.configure(hold_ms=5000)
-
-    async def answer():
-        while not previews(seen):
-            await asyncio.sleep(0.005)
-        gate.preview.resolve(previews(seen)[0].preview_id, "cancel")
-    with modes.run_mode(modes.PREVIEW):
-        asyncio.create_task(answer())
-        ok, reason, _a = await gate.verify_action("write_file", {"path": str(tmp_path / "c.txt"), "content": "x"})
-    assert not ok and "cancelled" in reason and not cards
+    assert ok and len(cards) == 1, "a non-SAFE action goes through the approval card"
 
 
 async def test_actions_that_need_a_person_get_the_card_not_a_preview_hold(tmp_path, monkeypatch):

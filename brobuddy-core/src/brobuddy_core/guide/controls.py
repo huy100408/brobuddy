@@ -9,7 +9,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from brobuddy_core.security import sensitive as _sensitive
@@ -182,17 +183,45 @@ def control_target(control: Control) -> Dict[str, Any]:
             "point": control.center()}
 
 
+CACHE_MAX_AGE = 3.0  # seconds a cached read may be reused while the screen watcher saw no change
+
+
 class MacControls:
-    """Real backend: AX walk + display capture via the pointer module. Every call is time-bounded."""
+    """Real backend: AX walk + display capture via the pointer module. Every call is time-bounded.
+    With a running screen watcher (``watcher``), a read is reused while the front window (pid, frame,
+    BroBuddy windows in front) and the watcher's change counter are the same, for CACHE_MAX_AGE."""
+
+    def __init__(self, watcher: Any = None) -> None:
+        self.watcher = watcher
+        self._cache: Optional[tuple] = None  # (key, taken_at, controls, app)
+        self.hits = 0
+
+    def _key(self, scan: tuple) -> Optional[tuple]:
+        watcher = self.watcher
+        if watcher is None or not getattr(watcher, "running", False) or scan[0] is None:
+            return None  # no change signal: always read fresh (the fast loop polls for changes)
+        return (scan[0], tuple(scan[1] or ()), tuple(tuple(r) for r in scan[2]), watcher.seq)
+
+    def read(self, scan: tuple, collect: Callable[[tuple], tuple], now: float):
+        """(controls, app) for the window in ``scan``; ``collect(scan)`` walks it on a miss."""
+        key = self._key(scan)
+        cached = self._cache
+        if key is not None and cached is not None and cached[0] == key and now - cached[1] < CACHE_MAX_AGE:
+            self.hits += 1
+            return [replace(c) for c in cached[2]], cached[3]
+        nodes, window, rects = collect(scan)
+        _pointer.mark_visible(nodes, window, rects)
+        app = next((n.get("app") for n in nodes if n.get("app")), "")
+        controls = build_controls(nodes)
+        self._cache = (key, now, controls, app) if key is not None else None
+        return [replace(c) for c in controls], app
 
     async def snapshot(self, with_image: bool = True) -> Snapshot:
         def walk():
             from brobuddy_core import macos_symbols
             macos_symbols.warm()
-            nodes, window, rects = _pointer._collect_frontmost_nodes()
-            _pointer.mark_visible(nodes, window, rects)
-            app = next((n.get("app") for n in nodes if n.get("app")), "")
-            return build_controls(nodes), app
+            scan = _pointer._scan_windows(_pointer._brobuddy_pids())
+            return self.read(scan, _pointer._collect_frontmost_nodes, time.monotonic())
         controls, app = await asyncio.wait_for(asyncio.to_thread(walk), 5)
         snap = Snapshot(controls=controls, app=app, bundle_id=await asyncio.to_thread(_front_bundle))
         if with_image:

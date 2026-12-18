@@ -92,6 +92,8 @@ def friendly_label(tool: str, args: Dict[str, Any], app: str = "") -> str:
         return f"Drag{where}"
     if tool in ("open_application", "activate_application"):
         return f"Open {args.get('name') or 'an app'}"
+    if tool == "open_folder":
+        return f"Open {args.get('name') or 'a folder'}"
     if tool in ("open_url", "open_browser_tab", "open_browser_tab_in"):
         return "Open a web page"
     if tool == "control_volume":

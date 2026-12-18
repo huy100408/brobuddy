@@ -39,8 +39,7 @@ def is_loud(evaluation: PolicyEvaluation) -> bool:
 
 def decide(mode: str, evaluation: PolicyEvaluation, acting: bool, escalated: bool = False) -> str:
     """"run", "ask" (approval card), "preview" (Full Control 3 s card, then run) or "refuse".
-    Blocked evaluations are refused before this. ``auto`` here is the plain rule table; the
-    gatekeeper's legacy internal turbo/auto-approve flags only widen it in auto mode."""
+    Blocked evaluations are refused before this. ``auto`` here is the plain rule table."""
     if mode == FULL:
         if evaluation.requires_masked_input:
             return "refuse"

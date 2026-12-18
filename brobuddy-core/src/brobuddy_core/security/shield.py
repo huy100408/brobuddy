@@ -3,7 +3,7 @@
 * A run becomes ``tainted`` once any untrusted content is ingested (web pages, search results,
   mail/Composio reads, screen/AX text, MCP results, subagent output, downloads). From then on every
   network-egress or code-execution tool needs a human (DANGEROUS + ``requires_human``), even in
-  Turbo / auto-approve.
+  Full Control.
 * A sensitive read (credential or private-data path) followed by egress in the same run is CRITICAL.
 * Each escalation or tainted-run denial is a ``security_events`` row in ``~/.brobuddy/brobuddy.db``
   (stdlib sqlite3, WAL, 0600) and bumps ``blocked_injections``; ``stats()`` serves a later API route.

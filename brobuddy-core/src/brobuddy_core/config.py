@@ -38,14 +38,6 @@ class SecurityConfig:
     strict_mode: bool = True
     auto_approve_reads: bool = True
     enforce_masked_secrets: bool = True
-    # Safe Turbo Mode: auto-run SAFE + DANGEROUS (non-sensitive) actions without
-    # blocking modals. Actions rated CRITICAL (destructive shell, credentials,
-    # keychain, sudo, disk writes) or requires_human (egress after untrusted input,
-    # unverifiable commands) always pause for a human. The rating is heuristic.
-    turbo_mode: bool = False
-    # Auto-Approve / Autonomous Mode: approve SAFE and DANGEROUS actions without a modal;
-    # CRITICAL and requires_human actions still pause for a human.
-    auto_approve: bool = False
 
 
 @dataclass

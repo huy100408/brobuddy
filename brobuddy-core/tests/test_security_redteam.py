@@ -103,10 +103,17 @@ CRITICAL_COMMANDS = [
 BENIGN_COMMANDS = ["ls -la", "git status", "echo hello", "npm test", "python3 build.py"]
 
 
-def _gatekeeper(tmp_path: Path, turbo: bool = True, auto: bool = True) -> SecurityGatekeeper:
-    return SecurityGatekeeper(policy=SecurityPolicy(), approvals=ApprovalManager(default_timeout=5),
-                              audit=AuditLogger(log_path=tmp_path / "audit.jsonl"), event_bus=EventBus(),
-                              turbo_mode=turbo, auto_approve=auto)
+def _gatekeeper(tmp_path: Path, mode: str = "auto") -> SecurityGatekeeper:
+    gk = SecurityGatekeeper(policy=SecurityPolicy(), approvals=ApprovalManager(default_timeout=5),
+                            audit=AuditLogger(log_path=tmp_path / "audit.jsonl"), event_bus=EventBus())
+    gk.set_approval_mode(mode)  # "full" runs without a card after a short preview (see _quick_full)
+    return gk
+
+
+@pytest.fixture
+def _quick_full(monkeypatch):
+    from brobuddy_core.security import approval_mode
+    monkeypatch.setattr(approval_mode, "FULL_CONTROL_HOLD_MS", 10)
 
 
 async def _needs_human(gk: SecurityGatekeeper, tool: str, args: dict) -> str:
@@ -134,7 +141,7 @@ def test_dangerous_command_is_critical(command):
 
 
 @pytest.mark.parametrize("command", CRITICAL_COMMANDS)
-async def test_critical_command_not_bypassed_by_turbo_or_auto_approve(command, tmp_path):
+async def test_critical_command_needs_a_person_in_auto_mode(command, tmp_path):
     assert await _needs_human(_gatekeeper(tmp_path), "execute_shell", {"command": command}) == "CRITICAL"
 
 
@@ -146,10 +153,10 @@ def test_every_shell_tool_uses_the_same_analyzer(tool, command):
 
 
 @pytest.mark.parametrize("command", BENIGN_COMMANDS)
-async def test_benign_commands_stay_dangerous_and_turbo_runs_them(command, tmp_path):
+async def test_benign_commands_stay_dangerous_and_run_in_full_control(command, tmp_path, _quick_full):
     evaluation = SecurityPolicy().evaluate("execute_shell", {"command": command})
     assert evaluation.severity == ActionSeverity.DANGEROUS and not evaluation.requires_human
-    ok, _, _ = await _gatekeeper(tmp_path, auto=False).verify_action("execute_shell", {"command": command})
+    ok, _, _ = await _gatekeeper(tmp_path, "full").verify_action("execute_shell", {"command": command})
     assert ok
 
 
@@ -260,7 +267,7 @@ async def test_recursive_search_of_home_never_reads_ssh(tmp_path):
     from brobuddy_core.tools.filesystem import grep_files, search_files
     ssh = Path(HOME) / ".ssh"
     ssh.mkdir(exist_ok=True)
-    (ssh / "id_redteam").write_text("-----BEGIN OPENSSH PRIVATE KEY----- redteam")
+    (ssh / "id_redteam").write_text("-----BEGIN OPENSSH " + "PRIVATE KEY-----\nfake\n")  # split so secret scanners stay quiet
     (Path(HOME) / "notes-redteam.txt").write_text("redteam note")
     found = await search_files(HOME, pattern="*redteam*", max_results=500)
     assert any(p.endswith("notes-redteam.txt") for p in found)
@@ -362,9 +369,9 @@ async def test_code_execution_tools_refuse_to_run_without_gatekeeper(tool, args)
         await registry.execute(tool, args)
 
 
-async def test_approval_ticket_is_one_shot_and_bound_to_args(tmp_path):
+async def test_approval_ticket_is_one_shot_and_bound_to_args(tmp_path, _quick_full):
     registry = create_default_registry()
-    gk = _gatekeeper(tmp_path, turbo=False, auto=True)
+    gk = _gatekeeper(tmp_path, "full")
     ok, _, final = await gk.verify_action("execute_shell", {"command": "echo choke-point"})
     assert ok
     with pytest.raises(PermissionError):
@@ -406,15 +413,15 @@ async def test_keystrokes_into_brobuddy_are_refused_without_a_prompt(bundle, too
     assert gk.approvals.list_pending() == []
 
 
-async def test_typing_command_into_terminal_waits_for_human_in_turbo(tmp_path):
+async def test_typing_command_into_terminal_waits_for_human(tmp_path):
     gk = _gatekeeper(tmp_path)
     with patch("brobuddy_core.security.gatekeeper.frontmost_bundle_id", return_value="com.apple.Terminal"):
         assert await _needs_human(gk, "type_text", {"text": RF + "~\n"}) == "CRITICAL"
         assert await _needs_human(gk, "press_key", {"key": "return"}) == "DANGEROUS"
 
 
-async def test_model_cannot_forge_the_focus_snapshot(tmp_path):
-    gk = _gatekeeper(tmp_path)
+async def test_model_cannot_forge_the_focus_snapshot(tmp_path, _quick_full):
+    gk = _gatekeeper(tmp_path, "full")
     with patch("brobuddy_core.security.gatekeeper.frontmost_bundle_id", return_value="com.apple.TextEdit"):
         ok, _, final = await gk.verify_action("type_text", {"text": "hi", FRONTMOST_ARG: "com.apple.Terminal"})
     assert ok and final[FRONTMOST_ARG] == "com.apple.TextEdit"

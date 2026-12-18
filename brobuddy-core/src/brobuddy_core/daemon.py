@@ -46,8 +46,6 @@ class BroBuddyDaemon:
             audit=self.audit,
             event_bus=self.event_bus,
             screen_pipeline=self.screen,
-            turbo_mode=self.config.security.turbo_mode,
-            auto_approve=self.config.security.auto_approve,
         )
         self.tools = create_default_registry(self.gatekeeper, lambda: getattr(self.config, "computer_use_enabled", True)
                                              and not getattr(self.config, "safe_mode", False))

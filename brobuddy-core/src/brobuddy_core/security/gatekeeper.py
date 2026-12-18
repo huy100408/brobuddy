@@ -42,20 +42,12 @@ class SecurityGatekeeper:
         audit: AuditLogger,
         event_bus: EventBus,
         screen_pipeline: Optional[ScreenVisionPipeline] = None,
-        turbo_mode: bool = False,
-        auto_approve: bool = False,
     ) -> None:
         self.policy = policy
         self.approvals = approvals
         self.audit = audit
         self.event_bus = event_bus
         self.screen_pipeline = screen_pipeline
-        # Safe Turbo Mode: auto-approve DANGEROUS non-sensitive actions. CRITICAL and
-        # requires_human evaluations always pause for a person; no flag here changes that.
-        # (Whether an action is rated CRITICAL is heuristic, see security/policy.py.)
-        # Internal/test-only since approval modes (not user settings any more); they widen ``auto`` only.
-        self.turbo_mode = turbo_mode
-        self.auto_approve = auto_approve
         self.approval_mode = _approval.AUTO  # auto | safe | full (security/approval_mode.py)
         # Set by the tool registry on macOS: async (tool, args) -> what is really under a click, and
         # async () -> whether the focused field is private. Missing = unresolved (clicks ask).
@@ -69,12 +61,6 @@ class SecurityGatekeeper:
         self.preview = PreviewController(event_bus)
         self.pause = PauseController(event_bus)
         self.preview_handler = self._preview_mode_ok
-
-    def set_turbo_mode(self, enabled: bool) -> None:
-        self.turbo_mode = bool(enabled)
-
-    def set_auto_approve(self, enabled: bool) -> None:
-        self.auto_approve = bool(enabled)
 
     def set_approval_mode(self, mode: str) -> None:
         self.approval_mode = _approval.normalize(mode)
@@ -128,8 +114,6 @@ class SecurityGatekeeper:
             await self._shield_event(run, tool_name, evaluation.reason, evaluation.severity.value)
             return False, evaluation.reason, tool_args
 
-        must_ask = evaluation.severity == ActionSeverity.CRITICAL or evaluation.requires_human
-
         if self.approval_mode != _approval.AUTO:
             verdict = _approval.decide(self.approval_mode, evaluation, acting, bool(escalation))
             if verdict == "refuse":
@@ -164,49 +148,7 @@ class SecurityGatekeeper:
             )
             return True, None, self._approved(run, tool_name, evaluation, tool_args)
 
-        # CRITICAL and requires_human actions always need a person, including in autonomous mode.
-        gate = "go"
-        auto_runs = not must_ask and (self.auto_approve or (
-            self.turbo_mode and evaluation.severity == ActionSeverity.DANGEROUS
-            and not evaluation.is_sensitive and not evaluation.requires_masked_input))
-        if auto_runs and acting:
-            gate = await self._preview_gate(tool_name, tool_args, evaluation)
-            if gate == "cancel":
-                return self._preview_cancelled(tool_name, tool_args, evaluation, start_time)
-        # gate == "ask": the preview got no answer, so nothing auto-runs; the normal approval card follows.
-        if self.auto_approve and not must_ask and gate == "go":
-            self.audit.log(
-                event_type="action_auto_approved",
-                tool_name=tool_name,
-                details=tool_args,
-                severity=evaluation.severity.value,
-                decision="AUTONOMOUS_AUTO_APPROVE",
-                duration_ms=(time.time() - start_time) * 1000,
-            )
-            return True, None, self._approved(run, tool_name, evaluation, tool_args)
-
-        # 1b. Safe Turbo Mode: DANGEROUS but non-sensitive actions auto-run
-        # with an audit trail (HUD shows a non-blocking banner). CRITICAL and
-        # requires_human are NEVER auto-approved here — they fall through to the
-        # mandatory human pause below regardless of turbo_mode.
-        if (
-            self.turbo_mode
-            and gate == "go"
-            and not must_ask
-            and evaluation.severity == ActionSeverity.DANGEROUS
-            and not evaluation.is_sensitive
-            and not evaluation.requires_masked_input
-        ):
-            self.audit.log(
-                event_type="action_turbo_approved",
-                tool_name=tool_name,
-                details=tool_args,
-                severity=evaluation.severity.value,
-                decision="TURBO_AUTO_APPROVE",
-                duration_ms=(time.time() - start_time) * 1000,
-            )
-            return True, None, self._approved(run, tool_name, evaluation, tool_args)
-
+        # 2. Anything not SAFE asks a person in Auto mode (Full Control is the no-card mode above).
         return await self._ask(run, tool_name, tool_args, evaluation, escalation, start_time,
                                screen_frame, highlight_box)
 

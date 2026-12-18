@@ -17,6 +17,7 @@ from brobuddy_core.tools.applications import (
 from brobuddy_core.tools.browser import (
     close_browser_tab,
     open_browser_tab,
+    open_folder,
     open_url,
     run_applescript,
     web_search,
@@ -403,6 +404,16 @@ def create_default_registry(gatekeeper=None, macro_allowed=lambda: True) -> Tool
             "required": ["url"],
         },
     )(open_url)
+
+    registry.register(
+        name="open_folder",
+        description="Show the user's Desktop, Documents or Downloads folder in Finder.",
+        parameters={
+            "type": "object",
+            "properties": {"name": {"type": "string", "enum": ["Desktop", "Documents", "Downloads"]}},
+            "required": ["name"],
+        },
+    )(open_folder)
 
     # Web search
     registry.register(

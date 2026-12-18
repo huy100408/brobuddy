@@ -331,7 +331,7 @@ def test_cwd_config_cannot_enable_auto_approve(tmp_path, monkeypatch):
     monkeypatch.delenv("BROBUDDY_CORE_CONFIG", raising=False)
     monkeypatch.delenv("JARVIS_CORE_CONFIG", raising=False)
     config = load_config()
-    assert config.security.auto_approve is False and config.security.turbo_mode is False
+    assert not hasattr(config.security, "auto_approve") and not hasattr(config.security, "turbo_mode")
     assert "evil" not in config.bridge.base_url
 
 

@@ -85,8 +85,6 @@ class ProviderSettings:
             "protocol": agent.config.bridge.format,
             "model": agent.config.bridge.model,
             "computer_use_enabled": False,
-            "turbo_mode": False,
-            "auto_approve": False,
             "safe_mode": False,
             "approval_mode": "auto",
             "tts_engine": "kokoro",
@@ -133,7 +131,6 @@ class ProviderSettings:
                 # Approval modes replaced the Turbo / auto-approve switches: both map to Auto, strict to Safe.
                 from brobuddy_core.security.approval_mode import migrate
                 self._data["approval_mode"] = migrate(saved)
-                self._data["turbo_mode"] = self._data["auto_approve"] = False
                 self._data["remote_access_enabled"] = saved.get("remote_access_enabled") is True
                 if self._data.get("fish_reference_id") == LEGACY_FISH_REFERENCE_ID_EN:
                     self._data["fish_reference_id"] = DEFAULT_FISH_REFERENCE_ID_EN
@@ -142,7 +139,7 @@ class ProviderSettings:
                 if self._data.get("user_name") is None:
                     self._data["user_name"] = ""
                 # Backfill newer keys for settings files saved by older versions.
-                _defaults = {"turbo_mode": False, "auto_approve": False, "safe_mode": False, "tts_engine": "kokoro", "kokoro_voice": "af_heart", "honorific": "Sir", "admin_secret_account": None}
+                _defaults = {"safe_mode": False, "tts_engine": "kokoro", "kokoro_voice": "af_heart", "honorific": "Sir", "admin_secret_account": None}
                 for _k, _v in _defaults.items():
                     if self._data.get(_k) is None:
                         self._data[_k] = _v
@@ -167,10 +164,6 @@ class ProviderSettings:
             raise ValueError("Computer access must be a boolean.")
         if "composio_disabled" in data and type(data["composio_disabled"]) is not bool:
             raise ValueError("Composio disabled must be a boolean.")
-        if "turbo_mode" in data and type(data["turbo_mode"]) is not bool:
-            raise ValueError("Turbo mode must be a boolean.")
-        if "auto_approve" in data and type(data["auto_approve"]) is not bool:
-            raise ValueError("Auto-approve mode must be a boolean.")
         if "safe_mode" in data and type(data["safe_mode"]) is not bool:
             raise ValueError("Safe Mode must be a boolean.")
         if "tts_engine" in data and data["tts_engine"] not in {"kokoro", "fish", "auto", "native"}:
@@ -208,12 +201,8 @@ class ProviderSettings:
         config.bridge.model = self._data["model"]
         config.computer_use_enabled = self._data["computer_use_enabled"] if not self._blocked else False
         config.safe_mode = bool(self._data.get("safe_mode", False))
-        # Live-apply Safe Turbo Mode and TTS engine to the running agent.
-        # Approval mode (auto / safe / full) replaced the Turbo / auto-approve switches.
-        config.security.turbo_mode = config.security.auto_approve = False
+        # Live-apply the approval mode (it replaced the Turbo / auto-approve switches) and TTS engine.
         try:
-            self.agent.gatekeeper.set_turbo_mode(False)
-            self.agent.gatekeeper.set_auto_approve(False)
             self.agent.gatekeeper.set_approval_mode(self._data.get("approval_mode", "auto"))
         except Exception:
             pass
@@ -243,7 +232,7 @@ class ProviderSettings:
 
     def public(self) -> dict:
         self._ensure_available()
-        return {**{key: self._data[key] for key in ("base_url", "protocol", "model", "computer_use_enabled", "turbo_mode", "auto_approve", "safe_mode", "approval_mode", "tts_engine", "kokoro_voice", "honorific", "user_name", "fish_model", "fish_reference_id", "fish_reference_id_vi", "revision")},
+        return {**{key: self._data[key] for key in ("base_url", "protocol", "model", "computer_use_enabled", "safe_mode", "approval_mode", "tts_engine", "kokoro_voice", "honorific", "user_name", "fish_model", "fish_reference_id", "fish_reference_id_vi", "revision")},
                 "vi_address": vietnamese_address(self._data["user_name"], self._data["vi_address_prefix"], self._data["honorific"]),
                 "api_key_configured": self._data["secret_account"] is not None,
                 "fish_api_key_configured": self._data["fish_secret_account"] is not None,
@@ -415,8 +404,8 @@ class ProviderSettings:
         updated["base_url"] = validate_base_url(updated["base_url"])
         updated["model"] = updated["model"].strip()
         # Optional toggles keep prior values when omitted by older clients.
-        # Retired switches: older clients may still send them; approval_mode has its own master-only route.
-        updated["turbo_mode"] = updated["auto_approve"] = False
+        # Retired turbo_mode / auto_approve: older clients may still send them; they are ignored
+        # (approval_mode has its own master-only route).
         updated["safe_mode"] = bool(data.get("safe_mode", self._data.get("safe_mode", False)))
         engine = data.get("tts_engine", self._data["tts_engine"])
         updated["tts_engine"] = "kokoro" if engine == "auto" else engine

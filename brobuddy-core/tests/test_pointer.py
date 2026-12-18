@@ -329,10 +329,8 @@ async def test_brobuddy_window_appearing_during_glide_blocks_click(monkeypatch):
 
 
 def _fake_ax(monkeypatch):
-    attrs = {"AXRole": "role", "AXSubrole": "subrole", "AXTitle": "title", "AXDescription": "desc",
-             "AXValue": "value", "AXChildren": "kids", "AXHelp": "help", "AXIdentifier": "ident"}
-    monkeypatch.setattr(pointer, "_ax_value", lambda el, a: el.get(attrs.get(a, a)) if isinstance(el, dict) else None)
-    monkeypatch.setattr(pointer, "_ax_point_size", lambda el: el.get("geo"))
+    from fake_ax import FakeAX
+    FakeAX(latency=0).install(monkeypatch.setattr)
 
 
 def test_sidebar_row_stands_in_for_a_label_without_a_button(monkeypatch):

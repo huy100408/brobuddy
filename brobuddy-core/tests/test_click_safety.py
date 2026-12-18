@@ -79,7 +79,7 @@ def test_unresolved_coordinate_click_needs_approval():
                         real()):  # resolved to nothing with a label
             got = POLICY.evaluate(tool, args, context)
             assert got.severity == ActionSeverity.DANGEROUS and got.risk_category == "unresolved_click", (tool, context)
-            assert got.click_level == 0 and not got.requires_human  # a human can still approve it (turbo may too)
+            assert got.click_level == 0 and not got.requires_human  # a human can still approve it
 
 
 def test_click_element_unresolved_only_asks_when_the_lookup_failed():
@@ -151,21 +151,21 @@ async def test_gatekeeper_shows_the_real_label_and_binds_the_approval_to_it(tmp_
 
 
 @pytest.mark.asyncio
-async def test_money_click_asks_even_with_auto_approve_and_turbo(tmp_path):
+async def test_money_click_asks_in_auto_mode(tmp_path):
     async def resolver(tool, args):
         return {"status": "found", "resolved": True, "labels": ["Pay now"], "role": "AXButton", "app": "Safari"}
 
-    gate, cards = make_gate(tmp_path, resolver, turbo_mode=True, auto_approve=True)
+    gate, cards = make_gate(tmp_path, resolver)
     ok, _r, args = await gate.verify_action("click_point", {"x": 3, "y": 4, "label": "Continue"})
     assert ok and len(cards) == 1 and cards[0].severity == "CRITICAL" and args[CLICK_GATE_ARG] == 2
 
 
 @pytest.mark.asyncio
-async def test_irreversible_click_asks_even_with_auto_approve_and_turbo(tmp_path):
+async def test_irreversible_click_asks_in_auto_mode(tmp_path):
     async def resolver(tool, args):
         return {"status": "found", "resolved": True, "labels": ["Send"], "role": "AXButton", "app": "Mail"}
 
-    gate, cards = make_gate(tmp_path, resolver, turbo_mode=True, auto_approve=True)
+    gate, cards = make_gate(tmp_path, resolver)
     ok, _r, _args = await gate.verify_action("click_point", {"x": 3, "y": 4, "label": "Continue"})
     assert ok and len(cards) == 1 and cards[0].risk_category == "irreversible_click"
 

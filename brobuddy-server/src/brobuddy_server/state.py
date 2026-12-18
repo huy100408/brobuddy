@@ -83,6 +83,7 @@ class ServerState:
         if sys.platform == "darwin":  # change-gated watcher for walkthroughs and "your click did nothing"
             from brobuddy_core.screen_watch import ScreenWatcher, mac_grab
             self.agent.screen_watcher = ScreenWatcher(mac_grab, bus=self.event_bus)
+            self.agent.guide.backend.watcher = self.agent.screen_watcher  # reuse AX reads until the screen changes
             from brobuddy_core.fast_runtime import MacPerception  # wave 5 fast loop reads the real screen
             self.agent.fast.perception = MacPerception(self.agent.guide.backend)
 

@@ -8,6 +8,7 @@ and the existing application/window management helpers. No stubs.
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 import sys
 import urllib.parse
@@ -51,6 +52,26 @@ async def open_url(url: str) -> Dict[str, Any]:
     if proc.returncode != 0:
         raise RuntimeError(f"Failed to open URL: {stderr.decode('utf-8', errors='replace').strip()}")
     return {"status": "opened", "url": target}
+
+
+FOLDERS = ("Desktop", "Documents", "Downloads")
+
+
+async def open_folder(name: str) -> Dict[str, Any]:
+    """Show the user's Desktop, Documents or Downloads folder in Finder (only these three)."""
+    folder = next((f for f in FOLDERS if f.casefold() == str(name or "").strip().casefold()), None)
+    if folder is None:
+        raise ValueError("Only Desktop, Documents or Downloads can be opened")
+    path = os.path.join(os.path.expanduser("~"), folder)
+    if sys.platform == "win32":
+        from brobuddy_core.tools import windows
+        windows.open_path(path)
+        return {"status": "opened", "folder": folder}
+    proc = await asyncio.create_subprocess_exec("/usr/bin/open", path, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    _, stderr = await proc.communicate()
+    if proc.returncode != 0:
+        raise RuntimeError(f"Failed to open {folder}: {stderr.decode('utf-8', errors='replace').strip()}")
+    return {"status": "opened", "folder": folder}
 
 
 async def web_search(query: str, max_chars: int = 8000) -> Dict[str, Any]:
@@ -125,6 +146,7 @@ __all__ = [
     "list_applications",
     "open_application",
     "open_browser_tab",
+    "open_folder",
     "open_url",
     "quit_application",
     "run_applescript",

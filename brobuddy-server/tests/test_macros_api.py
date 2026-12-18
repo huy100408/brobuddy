@@ -17,8 +17,6 @@ def api(monkeypatch, tmp_path):
     monkeypatch.setattr(state.agent, "_say", AsyncMock())
     state.core_config.computer_use_enabled = True
     state.core_config.safe_mode = False
-    state.gatekeeper.auto_approve = True
-    state.gatekeeper.turbo_mode = True
     state.approvals.default_timeout = 1
     client = TestClient(app, headers={"Authorization": "Bearer " + config.server.auth_token})
     return state, client

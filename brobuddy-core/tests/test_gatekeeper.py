@@ -186,9 +186,8 @@ class TestSecurityGatekeeper(unittest.IsolatedAsyncioTestCase):
         # Secret is injected into final tool args without being stored in logs or LLM context
         self.assertEqual(final_args["text"], "mypassword_secret_999")
 
-    async def test_auto_approve_and_turbo_never_bypass_critical(self) -> None:
-        self.gatekeeper.set_auto_approve(True)
-        self.gatekeeper.set_turbo_mode(True)
+    async def test_auto_mode_never_runs_critical_without_a_person(self) -> None:
+        self.gatekeeper.set_approval_mode("auto")
         for tool, args in (("execute_shell", {"command": "sudo rm -rf /tmp/some_dir"}),
                            ("composio_execute", {"tool_slug": "GMAIL_SEND_EMAIL"})):
             task = asyncio.create_task(self.gatekeeper.verify_action(tool, args))
@@ -199,11 +198,9 @@ class TestSecurityGatekeeper(unittest.IsolatedAsyncioTestCase):
             await self.approvals.resolve_request(pending[0].request_id, decision=ApprovalDecisionType.DENY)
             self.assertFalse((await task)[0])
 
-    async def test_auto_approve_allows_noncritical(self) -> None:
-        self.gatekeeper.set_auto_approve(True)
-        ok, _, _ = await self.gatekeeper.verify_action("execute_shell", {"command": "echo hello"})
-        self.assertTrue(ok)
-        self.assertEqual(len(self.approvals.list_pending()), 0)
+    def test_retired_turbo_and_auto_approve_switches_are_gone(self) -> None:
+        for name in ("turbo_mode", "auto_approve", "set_turbo_mode", "set_auto_approve"):
+            self.assertFalse(hasattr(self.gatekeeper, name), name)
 
 
 if __name__ == "__main__":

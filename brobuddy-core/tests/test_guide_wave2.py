@@ -25,7 +25,7 @@ def gate(tmp_path):
     cards = []
     bus.subscribe("security_approval_required", lambda e: cards.append(e))
     g = SecurityGatekeeper(SecurityPolicy(), ApprovalManager(default_timeout=0.2),
-                           AuditLogger(log_path=tmp_path / "audit.jsonl"), bus, auto_approve=True, turbo_mode=True)
+                           AuditLogger(log_path=tmp_path / "audit.jsonl"), bus)
     return g, cards
 
 
@@ -65,7 +65,6 @@ async def test_act_mode_unchanged_and_mode_does_not_leak_out_of_its_run(tmp_path
 @pytest.mark.asyncio
 async def test_preview_mode_refuses_without_handler_and_handler_never_skips_approval(tmp_path):
     g, cards = gate(tmp_path)
-    g.auto_approve = g.turbo_mode = False
     g.preview_handler = None  # no preview module: acting tools are refused like guide
     with modes.run_mode("preview"):
         ok, reason, _ = await g.verify_action("execute_shell", {"command": "ls"})
@@ -499,7 +498,7 @@ def make_agent(tmp_path):
         pass
     bus = EventBus()
     g = SecurityGatekeeper(SecurityPolicy(strict_mode=False, auto_approve_reads=True), ApprovalManager(default_timeout=1),
-                           AuditLogger(log_path=tmp_path / "a.jsonl"), bus, auto_approve=True)
+                           AuditLogger(log_path=tmp_path / "a.jsonl"), bus)
     speech = GoogleSpeechSynthesizer()
     speech.synthesize_to_bytes = AsyncMock(return_value=b"")
     agent = BroBuddyAgent(BroBuddyCoreConfig(), create_default_registry(), g, MockScreenPipeline(), speech, bus)
@@ -565,6 +564,11 @@ async def test_click_that_changes_nothing_is_reported_to_the_planner(tmp_path, m
     async def click(**kw):
         return {"status": "clicked", "x": 1, "y": 1}
     monkeypatch.setattr(agent.tools.get_tool("click_point"), "handler", click)
+    from brobuddy_core.security.approvals import ApprovalDecisionType
+
+    async def approve(event):  # the person approves the click card
+        await agent.gatekeeper.approvals.resolve_request(event.request_id, ApprovalDecisionType.APPROVE)
+    agent.event_bus.subscribe("security_approval_required", approve)
     seen = scripted(agent, [("click_point", {"x": 1, "y": 1, "label": "Go"}), (None, "Done.")])
     await agent.execute_task("click go")
     assert "didn't change anything" in seen[1][0][-1]["content"]

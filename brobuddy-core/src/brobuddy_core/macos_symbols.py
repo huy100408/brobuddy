@@ -29,7 +29,7 @@ NAMES = {
     "ApplicationServices": (
         "AXIsProcessTrusted", "AXUIElementCopyAttributeValue", "AXUIElementCopyElementAtPosition",
         "AXUIElementCreateApplication", "AXUIElementCreateSystemWide", "AXUIElementSetAttributeValue",
-        "AXUIElementSetMessagingTimeout", "AXValueGetValue", "kAXValueCGPointType", "kAXValueCGSizeType",
+        "AXUIElementSetMessagingTimeout", "AXValueGetValue", "AXUIElementCopyMultipleAttributeValues", "AXValueGetType", "AXValueGetTypeID", "kAXValueCGPointType", "kAXValueCGSizeType",
     ),
     "AppKit": ("NSRunningApplication", "NSScreen", "NSURL", "NSWorkspace"),
 }

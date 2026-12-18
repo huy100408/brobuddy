@@ -161,8 +161,7 @@ async def test_real_hitl_secret_handoff_and_taint(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(gatekeeper, "frontmost_bundle_id", lambda: LOC["bundle_id"])
     bus, mgr = EventBus(), ApprovalManager(default_timeout=2)
-    gate = gatekeeper.SecurityGatekeeper(SecurityPolicy(), mgr, AuditLogger(tmp_path/"audit"), bus,
-                                        turbo_mode=True, auto_approve=True)
+    gate = gatekeeper.SecurityGatekeeper(SecurityPolicy(), mgr, AuditLogger(tmp_path/"audit"), bus)
     ax = AX()
     ax.nodes[0]["subrole"] = "AXSecureTextField"
     r = Recorder()

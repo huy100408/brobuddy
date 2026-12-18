@@ -81,6 +81,16 @@ _SECURE_ROLES = _sensitive.SECURE_ROLES  # checked against role AND subrole (pas
 _MATCH_FIELDS = ("title", "description", "help", "identifier")
 AX_NODE_CAP = 3000
 AX_TIME_BUDGET = 2.2  # seconds across all walked windows; tools wait 4 s in total
+AX_VISIT_CAP = 8000  # elements read per walk (containers are read but not kept)
+AX_DEPTH_CAP = 48
+AX_SOFT_SHARE = 0.6  # share of AX_NODE_CAP plain text/images may use; the rest is kept for controls
+# One batched round trip per element; AXValue is read separately, only when a label needs it (never secure).
+_WALK_ATTRS = ("AXRole", "AXSubrole", "AXPosition", "AXSize", "AXTitle", "AXDescription", "AXHelp",
+               "AXIdentifier", "AXChildren")
+# A labelled control's children are its label, icon or closed menu: not walked.
+_LEAF_WHEN_LABELLED = frozenset({"AXButton", "AXLink", "AXMenuItem", "AXCheckBox", "AXRadioButton", "AXTab",
+                                 "AXToolbarButton", "AXPopUpButton", "AXMenuButton", "AXDisclosureTriangle",
+                                 "AXTextField"})
 
 
 def _text_score(query: str, text) -> int:
@@ -162,6 +172,46 @@ def _ax_value(element, attribute):
     from ApplicationServices import AXUIElementCopyAttributeValue
     err, value = AXUIElementCopyAttributeValue(element, attribute, None)
     return value if err == 0 else None
+
+
+def _ax_xy(value, size):
+    """An AXPosition/AXSize AXValue as an (x, y) / (width, height) tuple, else None."""
+    if value is None or isinstance(value, tuple):
+        return value
+    from ApplicationServices import AXValueGetValue, kAXValueCGPointType, kAXValueCGSizeType
+    ok, decoded = AXValueGetValue(value, kAXValueCGSizeType if size else kAXValueCGPointType, None)
+    if not ok:
+        return None
+    return (decoded.width, decoded.height) if size else (decoded.x, decoded.y)
+
+
+def _ax_attrs(element, names):
+    """{attribute: value} in ONE round trip (AXUIElementCopyMultipleAttributeValues), falling back to a
+    read per attribute. Missing or failed attributes are None; AXPosition/AXSize come back as tuples."""
+    out = None
+    try:
+        from ApplicationServices import (AXUIElementCopyMultipleAttributeValues, AXValueGetType, AXValueGetTypeID,
+                                         kAXValueAXErrorType)
+        from CoreFoundation import CFGetTypeID
+        err, values = AXUIElementCopyMultipleAttributeValues(element, list(names), 0, None)
+        if err != 0 or values is None or len(values) != len(names):
+            return dict.fromkeys(names)  # dead/busy element: no second try per attribute
+        out = {}
+        for name, value in zip(names, values):  # a failed attribute is an AXValue of the error type
+            is_error = (value is not None and not isinstance(value, (str, int, float, list, tuple))
+                        and CFGetTypeID(value) == AXValueGetTypeID() and AXValueGetType(value) == kAXValueAXErrorType)
+            out[name] = None if is_error else value
+    except Exception:
+        out = None  # no batch API (or not a real element): one read per attribute
+    if out is None:
+        out = {name: _ax_value(element, name) for name in names}
+    for name in ("AXPosition", "AXSize"):
+        if name in out:
+            try:
+                out[name] = _ax_xy(out[name], name == "AXSize")
+            except Exception:
+                out[name] = None
+    return out
 
 
 def _ax_point_size(element):
@@ -254,14 +304,15 @@ def _display_bounds(display_id):
         return None
 
 
-def _collect_frontmost_nodes():
+def _collect_frontmost_nodes(scan=None):
     """Walk the AX tree of the window the user is looking at (never BroBuddy): its focused window
     plus the top-level menu bar titles (closed menus are not descended into: they would report
-    phantom frames). Bounded by node count and time. Returns (nodes, window_bounds, brobuddy_rects)."""
+    phantom frames). Bounded by node count and time. ``scan`` is a _scan_windows result already
+    taken. Returns (nodes, window_bounds, brobuddy_rects)."""
     from ApplicationServices import AXIsProcessTrusted, AXUIElementSetAttributeValue
     if not AXIsProcessTrusted():
         raise PermissionError("Accessibility permission is not granted to BroBuddy")
-    pid, bounds, brobuddy_rects = _scan_windows(_brobuddy_pids())
+    pid, bounds, brobuddy_rects = scan or _scan_windows(_brobuddy_pids())
     if pid is None:
         raise RuntimeError("No app window is open besides BroBuddy")
     from ApplicationServices import AXUIElementCreateApplication, AXUIElementSetMessagingTimeout
@@ -305,45 +356,73 @@ def _collect_frontmost_nodes():
 
 
 def _walk(root, window, deadline=None, menu_bar=True):
+    """Breadth-first AX walk, one batched read per element. Subtrees scrolled out of view or off the
+    window are skipped, labelled controls are not descended into, containers are read but not kept,
+    and plain text/images only get a share of the node cap. Partial at the deadline."""
     bar = _ax_value(root, "AXMenuBar") if menu_bar else None
     menu_items = list(_ax_value(bar, "AXChildren") or []) if bar is not None else []
-    queue = [(window, None, True, "AXWindow")] if window is not None else []
+    # (element, control, descend, path, clip rect, depth)
+    queue = [(window, None, True, "AXWindow", None, 0)] if window is not None else []
     # titles only, no closed-menu descent
-    queue += [(item, None, False, f"AXMenuBar/{i}") for i, item in enumerate(menu_items)]
-    nodes, index = [], 0
+    queue += [(item, None, False, f"AXMenuBar/{i}", None, 0) for i, item in enumerate(menu_items)]
+    nodes, index, plain = [], 0, 0
+    soft = int(AX_NODE_CAP * AX_SOFT_SHARE)
     deadline = deadline or time.monotonic() + AX_TIME_BUDGET
-    while index < len(queue) and len(nodes) < AX_NODE_CAP and time.monotonic() < deadline:
-        element, control, descend, path = queue[index]
+    while index < len(queue) and index < AX_VISIT_CAP and len(nodes) < AX_NODE_CAP and time.monotonic() < deadline:
+        element, control, descend, path, clip, depth = queue[index]
         index += 1
-        role = _ax_value(element, "AXRole") or ""
-        subrole = _ax_value(element, "AXSubrole") or ""
+        attrs = _ax_attrs(element, _WALK_ATTRS)
+        role, subrole = str(attrs["AXRole"] or ""), str(attrs["AXSubrole"] or "")
         secure = _sensitive.is_secure_role(role, subrole)  # password fields: labels only, never the value
-        node = None
-        geometry = _ax_point_size(element)
+        pos, size = attrs["AXPosition"], attrs["AXSize"]
+        geometry = (*pos, *size) if pos and size else None
         if time.monotonic() >= deadline:
             break
-        if geometry:
-            node = {"role": str(role), "subrole": str(subrole), "x": geometry[0], "y": geometry[1],
+        node, labelled = None, False
+        if geometry and geometry[2] > 0 and geometry[3] > 0:
+            if path == "AXWindow":
+                clip = geometry
+            elif clip is not None and not _intersects(geometry, clip):
+                continue  # scrolled away or outside the window: the whole subtree is hidden
+            if role in _SCROLL_CLIP_ROLES and clip is not None:
+                clip = _clip(clip, geometry)
+            node = {"role": role, "subrole": subrole, "x": geometry[0], "y": geometry[1],
                     "width": geometry[2], "height": geometry[3], "control": control,
                     "path": path[:400]}  # child-index path, for re-finding a saved control
             for key, attribute in (("title", "AXTitle"), ("description", "AXDescription"),
                                    ("help", "AXHelp"), ("identifier", "AXIdentifier")):
-                value = _ax_value(element, attribute)
+                value = attrs[attribute]
                 node[key] = str(value) if isinstance(value, str) else None
+            labelled = bool((node["title"] or "").strip() or (node["description"] or "").strip())
             if secure:
                 node["sensitive"] = True  # the shared check refuses to match or point at it
-            elif role in _VALUE_ROLES:
-                value = _ax_value(element, "AXValue")
+            elif (role == "AXButton" and not labelled) or (role == "AXStaticText" and control is not None):
+                value = _ax_value(element, "AXValue")  # a label for an unlabelled control only
                 node["value"] = value if isinstance(value, str) and len(value) <= 200 else None
-            nodes.append(node)
-        children = _ax_value(element, "AXChildren") if descend and not secure else None
+            interactive = role in ACTIONABLE_ROLES or role == "AXRow" or (role in _TEXT_ROLES and control is not None)
+            if interactive:
+                nodes.append(node)
+            elif role not in _CONTAINER_ROLES and plain < soft:
+                plain += 1
+                nodes.append(node)
+        if not descend or secure or depth >= AX_DEPTH_CAP or (labelled and role in _LEAF_WHEN_LABELLED):
+            continue
+        children = attrs["AXChildren"]
         if children:
             # Sidebar/list items (Finder, Mail, Settings) are AXRow > AXCell > AXStaticText with no
             # button: the row is the clickable item, so it stands in when no real control is above.
             is_item = role in ACTIONABLE_ROLES or (role == "AXRow" and control is None)
             child_control = node if node is not None and is_item else control
-            queue.extend((child, child_control, True, f"{path}/{i}") for i, child in enumerate(children))
+            queue.extend((child, child_control, True, f"{path}/{i}", clip, depth + 1) for i, child in enumerate(children))
     return nodes
+
+
+_SCROLL_CLIP_ROLES = frozenset({"AXScrollArea"})
+
+
+def _clip(a, b):
+    x, y = max(a[0], b[0]), max(a[1], b[1])
+    return (x, y, max(0.0, min(a[0] + a[2], b[0] + b[2]) - x), max(0.0, min(a[1] + a[3], b[1] + b[3]) - y))
 
 
 def _display_for_point(x, y):

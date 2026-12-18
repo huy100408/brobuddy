@@ -8,7 +8,7 @@ and AppleScript ``do shell script`` strings, then rates every simple command.
 
 Detection is heuristic. Anything it cannot read (unbalanced quotes, a dynamic command name,
 nesting too deep) is reported as ``dynamic`` and rated at least DANGEROUS, never SAFE, and the
-policy makes dynamic commands need a human even in Turbo / auto-approve.
+policy makes dynamic commands need a human even in Full Control.
 """
 
 from __future__ import annotations

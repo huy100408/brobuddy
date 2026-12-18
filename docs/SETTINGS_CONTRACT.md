@@ -475,7 +475,7 @@ Plain Return is rated SAFE only when the focused accessibility element is a sear
 
 ### Preview before acting ("show me first")
 
-Server → clients, before an acting tool that would run **without** a prompt (SAFE, or auto-approved by Turbo / auto-approve):
+Server → clients, before an acting tool that would run **without** a prompt (SAFE in Auto mode):
 
 ```json
 {"type":"action_preview","preview_id":"3fa9…","tool":"press_key","friendly_label":"Press ⌘[ in Safari","target":{"point":{"x":412,"y":300},"space":"screen"},"hold_ms":1200,"app":"Safari"}
@@ -488,7 +488,7 @@ Server → clients, before an acting tool that would run **without** a prompt (S
 {"type":"preview_response","preview_id":"3fa9…","decision":"cancel"} // abort; the agent is told "the user cancelled … do not retry"
 ```
 
-No answer within `hold_ms`: SAFE actions proceed; anything not SAFE (Turbo / auto-approve) is **not** auto-run and goes through the normal approval card ("no answer means no"). Actions that need a person get the approval card, not a preview hold. Unknown ids / decisions are ignored; stop-all cancels pending previews. Wave 2 role A's `preview_handler` is satisfied by `SecurityGatekeeper._preview_mode_ok` (acting tools reach normal policy, the hold happens after it).
+No answer within `hold_ms`: SAFE actions proceed; anything not SAFE is **not** auto-run and goes through the normal approval card ("no answer means no"). Actions that need a person get the approval card, not a preview hold. Unknown ids / decisions are ignored; stop-all cancels pending previews. Wave 2 role A's `preview_handler` is satisfied by `SecurityGatekeeper._preview_mode_ok` (acting tools reach normal policy, the hold happens after it).
 
 ### Pause on user input
 
@@ -655,7 +655,8 @@ Blocked evaluations (BroBuddy's own window focused, etc.) are refused in every m
 cancels a Full Control preview (the action does not run). Guide modes (`act`/`preview`/`guide`) are independent.
 
 - `GET /api/settings` carries `approval_mode`. `PUT /api/settings` ignores `approval_mode`, `turbo_mode`
-  and `auto_approve` (the last two always read `false` now).
+  and `auto_approve`. Wave 6: `turbo_mode` / `auto_approve` are no longer sent at all (clients decode a
+  missing key as `false`) and the gatekeeper has no such internals any more.
 - `PUT /api/settings/approval-mode` `{"mode": "auto"|"safe"|"full"}` — master token only (paired device 403,
   bad body 422). Persists in `provider-settings.json`, applies at once, broadcasts `{"type": "approval_mode",
   "approval_mode": ...}`.
@@ -751,3 +752,34 @@ Every UI tool call of any loop (click/type/keys/open/scroll/open URL) becomes:
 ### Talk to BroBuddy hotkey (`ShortcutAction.talkSession`, Mac app)
 
 Default ctrl Space (reserved for every other action). It registers only after `ShortcutClash.check` ran and found no **system** owner (macOS input sources usually own it); then press = listen, press again = send, press while BroBuddy works = stop everything. Otherwise it stays unregistered, the Shortcuts row shows "This Mac uses ctrl Space to switch keyboards, so push to talk (opt Space) does this job for now" with a "Pick another" key, and pressing push to talk while BroBuddy works sends `{"type":"cancel"}` before listening.
+
+## Wave 6: faster screen read, wider act while talking
+
+### Faster numbered-controls read (server only)
+
+`pointer._walk` reads each AX element with ONE `AXUIElementCopyMultipleAttributeValues` round trip
+(role, subrole, position, size, title, description, help, identifier, children); `AXValue` is read
+separately and only as the label of an unlabelled button or the text under a control (never for a
+secure field). Subtrees outside the window or scrolled out of an `AXScrollArea` are skipped, labelled
+buttons/links/menu items/text fields are not descended into (their children are label, icon or a
+closed menu), containers are read but not kept, plain text/images get at most 60 % of the 3,000-node
+cap, depth ≤ 48, ≤ 8,000 elements read, partial at the time budget. Node `path`s are unchanged.
+`MacControls.watcher` (the server's screen watcher) enables a cache: while the watcher runs, a read
+is reused for ≤ 3 s if pid, window frame, BroBuddy windows in front and the watcher's change counter
+are the same. `scripts/bench_controls.py` (fake AX, 2,847-element Electron-like window): 27,646 round
+trips / 1,121 ms before, 521 / 32 ms after (all in view: 2,512 / 160 ms); same visible controls.
+
+### Act while talking: more safe first steps
+
+Besides opening an installed app, these start early (same rules: Act mode, nothing running, gated,
+undo = switch back to the previous front app; an opened tab/window is left open):
+
+| spoken (EN / VI) | tool |
+|---|---|
+| "go to / visit / open youtube.com and …", "vào github chấm com rồi …", "mở trang vnexpress.net và …" | `open_url {url: "https://youtube.com"}` (well-formed domain only: letters/digits/hyphens labels + letter TLD; no IPs, ports, `@`) |
+| "search google for …", "search on youtube for …", "google for …", "tìm trên youtube …" | `open_url` of `https://www.google.com` / `https://www.youtube.com` — the site only, never the query |
+| "open (my) downloads (folder) (in Finder) and …", "mở thư mục tải về / tài liệu / màn hình nền rồi …" | `open_folder {name: "Desktop"\|"Documents"\|"Downloads"}` |
+
+New tool `open_folder {name}` (enum Desktop/Documents/Downloads, SAFE, `open ~/Name`); anything else is refused.
+The command note reads "(BroBuddy already opened <app / URL / folder> while you were talking; …)".
+

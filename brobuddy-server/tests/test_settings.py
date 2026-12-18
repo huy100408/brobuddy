@@ -323,7 +323,7 @@ def test_auto_approve_and_mac_admin_password_flow(test_app):
 
     # Verify defaults
     public_data = settings.public()
-    assert public_data["auto_approve"] is False
+    assert "auto_approve" not in public_data and "turbo_mode" not in public_data  # retired switches
     assert public_data["mac_admin_password_configured"] is False
 
     # Attempting to save mac_admin_password without consent raises 422
@@ -337,10 +337,10 @@ def test_auto_approve_and_mac_admin_password_flow(test_app):
         "mac_admin_password": "supersecretpassword",
         "admin_consent_accepted": True,
     })
-    assert updated["auto_approve"] is False  # retired switch: approval_mode replaced it
+    assert "auto_approve" not in updated  # retired switch (ignored): approval_mode replaced it
     assert updated["mac_admin_password_configured"] is True
     assert settings.admin_password() == "supersecretpassword"
-    assert test_app.state.server_state.agent.gatekeeper.auto_approve is False
+    assert test_app.state.server_state.agent.gatekeeper.approval_mode == "auto"
 
     # Clearing password
     cleared = settings.save(settings.public() | {"clear_mac_admin_password": True})

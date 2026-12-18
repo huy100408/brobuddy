@@ -2,7 +2,7 @@
 Security policies and sensitivity evaluation rules for BroBuddy Core.
 
 Every tool call is rated SAFE, DANGEROUS or CRITICAL. CRITICAL actions and actions marked
-``requires_human`` are never auto-approved (not by Turbo, not by auto-approve). Shell-capable
+``requires_human`` are never auto-approved (not in Auto mode; Full Control shows them loud first). Shell-capable
 tools (execute_shell, run_terminal_command, run_background_task, run_applescript / osascript,
 dispatch_subagent, call_mcp_tool) all go through the same shlex-based analyzer
 (``security/shell_analysis.py``); every path-like argument of every tool is checked against the
@@ -45,7 +45,7 @@ class PolicyEvaluation:
     reason: str
     requires_masked_input: bool = False
     risk_category: str = "general"
-    requires_human: bool = False  # never auto-approved, whatever Turbo / auto-approve say
+    requires_human: bool = False  # never auto-approved in Auto or Safe mode
     sensitive_read: bool = False  # touches a protected credential or private-data path
     egress: bool = False  # can send data off this Mac
     untrusted_source: bool = False  # its output is untrusted content (taints the run)
@@ -251,6 +251,7 @@ class SecurityPolicy:
         # Default fallback for unknown tools
         if tool_name in (
             "open_url",
+            "open_folder",
             "web_search",
             "open_browser_tab",
             "take_screenshot",
@@ -311,8 +312,8 @@ class SecurityPolicy:
             return PolicyEvaluation(severity=ActionSeverity.DANGEROUS, is_sensitive=False,
                                     reason="Delete every BroBuddy reminder", risk_category="reversible_write",
                                     requires_human=True)
-        # Trash-safe delete and reminders: reversible, turbo may auto-run.
-        # Permanent delete_file stays DANGEROUS so it always pauses outside turbo.
+        # Trash-safe delete and reminders: reversible, but they still ask in Auto mode.
+        # Permanent delete_file stays DANGEROUS too.
         if tool_name in ("move_file_to_trash", "set_reminder", "complete_reminder", "delete_reminder"):
             return PolicyEvaluation(
                 severity=ActionSeverity.DANGEROUS,
@@ -505,7 +506,7 @@ class SecurityPolicy:
                 reason=f"{what} \u2014 payment or transfer ({word})", risk_category="money_click",
             )
         if kind == "irreversible":
-            # Never auto-approved, not even by Turbo / auto-approve: Send, Delete, Publish... always ask.
+            # Never auto-approved in Auto mode: Send, Delete, Publish... always ask.
             return PolicyEvaluation(
                 severity=ActionSeverity.DANGEROUS, is_sensitive=False, click_level=level, requires_human=True,
                 reason=f"{what} \u2014 can't be undone ({word})", risk_category="irreversible_click",
