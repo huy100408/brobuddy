@@ -80,7 +80,6 @@ final class ApprovalModeStore: ObservableObject {
         let host = NSHostingView(rootView: FullControlConfirmCard(vi: vi) { [weak self] in self?.confirmFull($0) })
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: host.fittingSize),
                               styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.sharingType = .none
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
@@ -93,24 +92,12 @@ final class ApprovalModeStore: ObservableObject {
     }
 }
 
-/// Every BroBuddy window stays out of the agent's screenshots and out of its clicks.
+/// BroBuddy's windows step out of the agent's clicks. (The server leaves them out of its screenshots by
+/// process, so the user's own screenshots, recordings and screen sharing still show BroBuddy.)
 @MainActor
 enum BroBuddyWindows {
     private static var saved: [ObjectIdentifier: (alpha: CGFloat, ignores: Bool)] = [:]
     private static var restoreTask: Task<Void, Never>?
-    private static var observers: [Any] = []
-
-    /// Windows SwiftUI or the system makes (main window, menu bar card) get `.none` when they appear.
-    static func install() {
-        guard observers.isEmpty else { return }
-        let hide: (Notification) -> Void = { note in
-            MainActor.assumeIsolatedIfPossible { (note.object as? NSWindow)?.sharingType = .none }
-        }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeMainNotification] {
-            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: hide))
-        }
-        NSApp.windows.forEach { $0.sharingType = .none }
-    }
 
     /// `self_aside`: step aside (transparent, click-through) for at most `ttl`, or come back.
     static func stepAside(_ hidden: Bool, ttlMs: Int) {
@@ -149,14 +136,6 @@ enum BroBuddyWindows {
             app.activate()
         } else {
             app.activate(options: .activateIgnoringOtherApps)
-        }
-    }
-}
-
-private extension MainActor {
-    static func assumeIsolatedIfPossible(_ body: @MainActor () -> Void) {
-        if #available(macOS 14.0, *) { MainActor.assumeIsolated(body) } else {
-            withoutActuallyEscaping(body) { b in unsafeBitCast(b, to: (() -> Void).self)() }
         }
     }
 }

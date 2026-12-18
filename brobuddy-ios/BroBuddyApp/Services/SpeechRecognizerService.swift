@@ -476,16 +476,31 @@ public final class SpeechRecognizerService: ObservableObject {
     private func startWhisperPartials(_ collector: WhisperPCMCollector) {
         whisperPartials?.cancel()
         whisperPartials = Task { @MainActor [weak self] in
+            var pause: UInt64 = 1_200_000_000
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                try? await Task.sleep(nanoseconds: pause)
                 guard let self, !Task.isCancelled, self.whisperCollector === collector else { return }
                 let samples = collector.peek()
                 guard samples.count >= 12_800 else { continue }
+                let started = Date()
                 let text = await WhisperEngine.shared.transcribe(samples, language: self.appLanguage)
-                guard !Task.isCancelled, self.whisperCollector === collector else { return }
+                // The final transcript queues behind a running partial: on slow Macs/models (Turbo on an
+                // M1 takes ~2.4 s) wait twice as long as the last partial took, so release rarely waits.
+                pause = Self.partialPause(lastTook: Date().timeIntervalSince(started))
+                guard Self.partialIsCurrent(cancelled: Task.isCancelled, live: self.whisperCollector, origin: collector) else { return }
                 self.liveTranscript = text
             }
         }
+    }
+
+    /// A partial may only land while its own recording is still live: release (or a new recording)
+    /// clears/replaces the collector before the final transcript is written, so it is never overwritten.
+    nonisolated static func partialPause(lastTook seconds: TimeInterval) -> UInt64 {
+        UInt64(max(1.2, min(6, seconds * 2)) * 1_000_000_000)
+    }
+
+    nonisolated static func partialIsCurrent(cancelled: Bool, live: WhisperPCMCollector?, origin: WhisperPCMCollector) -> Bool {
+        !cancelled && live === origin
     }
     #endif
 

@@ -2,7 +2,7 @@
 Speech-to-Text transcription service for BroBuddy Core.
 
 Supports English (en-US) and Vietnamese (vi-VN). Runs offline with whisper.cpp and
-Handy's Whisper Medium model (the same file the BroBuddy app downloads); there is no cloud
+the Whisper model picked in the app (Turbo, Medium or Small; same file); there is no cloud
 fallback: when the model or the pywhispercpp binding is missing, transcription raises
 ``WhisperUnavailableError`` and no audio ever leaves the Mac.
 """
@@ -17,7 +17,7 @@ import wave
 from pathlib import Path
 from typing import Any, Optional
 
-from brobuddy_core.branding import env, legacy_support_dir, support_dir
+from brobuddy_core import whisper_models
 from brobuddy_core.i18n import BCP47, normalize_language
 
 
@@ -34,32 +34,36 @@ class WhisperUnavailableError(RuntimeError):
         super().__init__(self.MESSAGES[self.language])
 
 def _whisper_model_path() -> Path:
-    """BROBUDDY_WHISPER_MODEL, else the app's download; the data move skips this
-    large file, so an older download in the legacy folder is used in place."""
-    override = env("WHISPER_MODEL")
-    if override:
-        return Path(override)
-    rel = Path("whisper") / "whisper-medium-q4_1.bin"
-    current = support_dir() / rel
-    legacy = legacy_support_dir() / rel
-    return legacy if not current.is_file() and legacy.is_file() else current
+    """BROBUDDY_WHISPER_MODEL, else the model picked in the app (shared rule: brobuddy_core.whisper_models)."""
+    return whisper_models.active()[1]
 
 
-WHISPER_MODEL = _whisper_model_path()
 _whisper_lock = threading.Lock()
 _whisper_model: Any = None
+_whisper_loaded: Optional[Path] = None
 
 
 def _whisper() -> Any:
-    """Loads the shared whisper.cpp model once; None when unavailable."""
-    global _whisper_model
-    if _whisper_model is None and WHISPER_MODEL.is_file():
-        try:
-            from pywhispercpp.model import Model  # type: ignore
-        except ImportError:
-            return None
-        _whisper_model = Model(str(WHISPER_MODEL), print_progress=False, print_realtime=False)
+    """Loads the selected whisper.cpp model; reloads when the user picks another one. None when unavailable."""
+    global _whisper_model, _whisper_loaded
+    path = _whisper_model_path()
+    if _whisper_model is not None and _whisper_loaded == path:
+        return _whisper_model
+    if not path.is_file():
+        return _whisper_model  # the picked model is gone mid-run: keep what is loaded
+    try:
+        from pywhispercpp.model import Model  # type: ignore
+    except ImportError:
+        return None
+    _whisper_model = Model(str(path), print_progress=False, print_realtime=False, no_context=True)
+    _whisper_loaded = path
     return _whisper_model
+
+
+def decode_params(language: str) -> dict:
+    """whisper.cpp settings measured best in scripts/bench_stt.py (Swift twin: WhisperEngine.transcribe)."""
+    lang = "vi" if language == "vi" else "en"
+    return {"language": lang, "initial_prompt": whisper_models.PROMPTS[lang]}
 
 
 def wav_to_16k_mono(wav_bytes: bytes) -> "Any":
@@ -111,9 +115,9 @@ class SpeechTranscriber:
         with _whisper_lock:  # one whisper context, not thread-safe
             model = _whisper()
             if model is not None:
-                audio = wav_to_16k_mono(wav_bytes)
+                audio = wav_to_16k_mono(wav_bytes)  # no trim/gain: raised noisy WER in bench_stt.py
                 if len(audio) < 4000:  # under 0.25 s: whisper only hallucinates on this
                     return ""
-                segments = model.transcribe(audio, language="vi" if language == "vi" else "en")
+                segments = model.transcribe(audio, **decode_params(language))
                 return " ".join(seg.text.strip() for seg in segments).strip()
         raise WhisperUnavailableError(language)

@@ -552,6 +552,14 @@ First launch shows a 60-second offline demo before any setup step (no permission
 
 Steps in order: `language, name, ai, permissions, voice, shortcuts, done`. Setup opens at the first step not in `completed`. `ai` counts only after `POST /api/settings/router/test {"provider":<chosen>,"say_hi":true}` succeeds; picking another provider clears it. `permissions` counts only when `accessibility` and `screen` are granted; every return to the app re-reads TCC, and a revoked one of those two reopens the step. Only missing permissions show an Allow button (granted ones fold into one "Already allowed" line). `voice` follows the model file unless the user chose "Maybe later". No secrets are stored here.
 
+### Speech model pick (`<support>/whisper/model.json`, Mac only)
+
+```json
+{"model":"turbo"}
+```
+
+`model` is `turbo` (ggml-large-v3-turbo-q5_0.bin, 574 MB), `medium` (whisper-medium-q4_1.bin, 492 MB) or `small` (ggml-small-q5_1.bin, 190 MB). The Mac app writes it from Settings › Speech & audio; the server (`brobuddy_core.whisper_models.active`) reads it on every transcription and reloads the model when it changes. Without the file an installed Medium is kept (no silent re-download) and new installs get `turbo`. While the picked file is still downloading, any installed model (Medium first) keeps serving. `BROBUDDY_WHISPER_MODEL=<path>` overrides everything. URLs and SHA-256s are pinned in `whisper_models.py` and its Swift twin `WhisperModelChoice` (a Python test checks they match). Decoding (both sides): greedy, `no_context`, language-specific vocabulary `initial_prompt`; no beam search, silence trim or gain normalisation (all raised noisy WER in `scripts/bench_stt.py`). The iPhone keeps Medium.
+
 The Whisper model downloads to `<model>.part` and resumes with `Range: bytes=<part size>-` (206 appends, 200 starts over, 416 means complete); the finished file must match its SHA-256 before it replaces the model, and a mismatch deletes the part.
 
 ### `GET /api/doctor` (master token only; device tokens 403)
@@ -675,8 +683,9 @@ BroBuddy window except the pointer overlay goes transparent and click-through un
 to the app whose window is frontmost behind it (the agent is about to type there). Without an app that
 handles it, clicks/keys under BroBuddy are refused as before.
 
-All BroBuddy windows set `sharingType = .none`; the server's captures (`take_screenshot`, numbered controls,
-screen watcher, `ScreenVisionPipeline.capture_full_screen`) also drop BroBuddy's PIDs from the window list.
+BroBuddy's windows stay capturable, so the user's own screenshots, recordings and screen sharing show him. The
+server's captures (`take_screenshot`, numbered controls,
+screen watcher, `ScreenVisionPipeline.capture_full_screen`) drop BroBuddy's PIDs from the window list instead.
 `get_frontmost_application` and keystroke targeting report the app behind BroBuddy when BroBuddy has focus.
 
 ## Wave 5: token savings and Usage
@@ -730,7 +739,7 @@ App storage: `brobuddy.fast.speed`, `brobuddy.fast.actWhileTalking` (default on)
 
 ### Act while talking
 
-Mac app → server while push to talk is held (or after the wake word in hands-free), at most every 0.35 s, only changed text of ≥ 2 words; Whisper push to talk now produces a partial about every 1.2 s:
+Mac app → server while push to talk is held (or after the wake word in hands-free), at most every 0.35 s, only changed text of ≥ 2 words; Whisper push to talk now produces a partial about every 1.2 s (slower models back off to twice the last partial's time, max 6 s, so the final transcript rarely queues behind a partial):
 
 ```json
 {"type":"speech_partial","text":"open Safari and","language":"en"}   // optional "conversation_id" picks the chat's mode

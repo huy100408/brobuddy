@@ -56,7 +56,6 @@ final class PointerOverlayController {
 
         let panel = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
-        panel.sharingType = .none // never in BroBuddy's own screenshots
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.ignoresMouseEvents = true
         panel.appearance = NSAppearance(named: .darkAqua)

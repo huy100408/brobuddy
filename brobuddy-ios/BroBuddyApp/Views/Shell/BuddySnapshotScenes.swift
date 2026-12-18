@@ -66,6 +66,30 @@ enum BuddySnapshotScenes {
                 .padding(24)
             })))
         }
+        // Speech model picker: an existing Medium user sees the nudge; a download in progress; Turbo in use.
+        for (name, dark, vi) in [("speech-model-light", false, false), ("speech-model-dark", true, false),
+                                 ("speech-model-vi-light", false, true), ("speech-model-vi-dark", true, true)] {
+            let picker = SpeechModelPicker(store: WhisperModelStore(base: URL(fileURLWithPath: "/nonexistent"), legacyBase: nil))
+            picker.snapshot(selected: .medium, active: .medium, installed: [.medium], saved: false)
+            scenes.append((name, dark, CGSize(width: 820, height: 560), AnyView(ZStack(alignment: .top) {
+                BuddySkyBackground()
+                SettingsCard(title: vi ? "Giọng nói & âm thanh" : "Speech & audio", icon: "waveform") { SpeechModelCard(picker: picker, vi: vi) }
+                    .padding(24)
+            })))
+        }
+        for (name, downloading) in [("speech-model-downloading-light", true), ("speech-model-turbo-light", false)] {
+            let picker = SpeechModelPicker(store: WhisperModelStore(base: URL(fileURLWithPath: "/nonexistent"), legacyBase: nil))
+            if downloading {
+                picker.snapshot(selected: .turbo, active: .medium, installed: [.medium], downloading: .turbo, done: 241_000_000)
+            } else {
+                picker.snapshot(selected: .turbo, active: .turbo, installed: [.medium, .turbo])
+            }
+            scenes.append((name, false, CGSize(width: 820, height: 560), AnyView(ZStack(alignment: .top) {
+                BuddySkyBackground()
+                SettingsCard(title: "Speech & audio", icon: "waveform") { SpeechModelCard(picker: picker, vi: false) }
+                    .padding(24)
+            })))
+        }
         // Wave 4: the honest privacy page (live facts, here a fixed picture): Whisper installed + Fish key saved.
         for (name, dark, vi) in [("privacy-light", false, false), ("privacy-dark", true, false),
                                  ("privacy-vi-light", false, true), ("privacy-vi-dark", true, true)] {

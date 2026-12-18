@@ -10,29 +10,22 @@ final class Wave5ApprovalModeTests: XCTestCase {
         (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any] ?? [:]
     }
 
-    /// Every file that makes a BroBuddy window or panel hides it from screen capture (sharingType .none).
-    func testEveryPanelFactorySetsSharingTypeNone() throws {
+    /// The user's own screenshots, recordings and screen sharing show BroBuddy; only the agent's capture
+    /// leaves BroBuddy out (server side, by process). So no window may opt out of capture.
+    func testNoWindowHidesFromTheUsersScreenshots() throws {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("BroBuddyApp")
         let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && !$0.lastPathComponent.contains("Snapshot") } ?? []
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
         XCTAssertGreaterThan(files.count, 50)
-        let makes = try NSRegularExpression(pattern: #"\b(NSPanel|NSWindow|OrbPanel|IslandPanel|KeyablePanel)\(contentRect|super\.init\(contentRect"#)
-        var factories: [String] = []
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
-            guard makes.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else { continue }
-            factories.append(file.lastPathComponent)
-            XCTAssertTrue(text.contains("sharingType = .none"), "\(file.lastPathComponent) makes a window without sharingType = .none")
-        }
-        for expected in ["GuideOverlay.swift", "IslandPanel.swift", "SpeakingOrb.swift", "PointerOverlayController.swift",
-                         "GuideSurfaces.swift", "DocumentCard.swift", "ApprovalMode.swift"] {
-            XCTAssertTrue(factories.contains(expected), "\(expected) no longer matched: update this test")
+            XCTAssertFalse(text.contains("sharingType = .none"), "\(file.lastPathComponent) hides a window from the user's screenshots")
         }
     }
 
-    func testCompanionPanelIsHiddenFromCapture() {
-        XCTAssertEqual(CompanionPanel(frame: CGRect(x: 0, y: 0, width: 10, height: 10)).sharingType, .none)
+    func testCompanionPanelShowsInScreenshots() {
+        XCTAssertNotEqual(CompanionPanel(frame: CGRect(x: 0, y: 0, width: 10, height: 10)).sharingType, .none)
     }
 
     func testStoreDecodesAndOnlyFullAsksFirst() {

@@ -34,7 +34,6 @@ final class IslandPanelController: ObservableObject {
         if panel == nil {
             let panel = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.level = .statusBar
-            panel.sharingType = .none // never in BroBuddy's own screenshots
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
             panel.isOpaque = false
             panel.backgroundColor = .clear

@@ -94,6 +94,8 @@ extension SettingsView {
 
             #if os(iOS)
             OnDeviceSpeechCard()
+            #else
+            SpeechModelSettings(vi: language.isVietnamese)
             #endif
 
             HStack(spacing: 12) {

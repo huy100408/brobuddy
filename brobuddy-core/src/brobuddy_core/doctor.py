@@ -152,8 +152,10 @@ VOICE_FIX = fix("download_voice", "Download voice model", "Tải mô hình giọ
 def check_voice_model(present: bool, sha_ok: Optional[bool]) -> dict:
     t = ("Voice model", "Mô hình giọng nói")
     if not present:
-        return row("voice_model", WARN, t, ("Not downloaded yet (492 MB). Typing still works.",
-                                            "Chưa tải (492 MB). Gõ chữ vẫn dùng được."), VOICE_FIX)
+        from brobuddy_core.whisper_models import MODELS, selected_id
+        mb = round(MODELS[selected_id()].bytes / 1e6)
+        return row("voice_model", WARN, t, (f"Not downloaded yet ({mb} MB). Typing still works.",
+                                            f"Chưa tải ({mb} MB). Gõ chữ vẫn dùng được."), VOICE_FIX)
     if sha_ok is False:
         return row("voice_model", FAIL, t, ("The file is damaged. Download it again.", "Tệp bị hỏng. Tải lại nhé."), VOICE_FIX)
     return row("voice_model", OK, t, ("Downloaded and checked.", "Đã tải và kiểm tra."))
@@ -230,13 +232,8 @@ RUNNING_VERSION = installed_version()
 
 def whisper_model_path() -> Path:
     """Same rule as voice.transcription (not imported: the voice package pulls in pygame)."""
-    from brobuddy_core.branding import env, legacy_support_dir
-    override = env("WHISPER_MODEL")
-    if override:
-        return Path(override)
-    rel = Path("whisper") / "whisper-medium-q4_1.bin"
-    current, legacy = support_dir() / rel, legacy_support_dir() / rel
-    return legacy if not current.is_file() and legacy.is_file() else current
+    from brobuddy_core.whisper_models import active
+    return active()[1]
 
 
 def file_sha_ok(path: Path, expected: str = WHISPER_SHA256, cache: Optional[Path] = None) -> Optional[bool]:
@@ -348,8 +345,11 @@ class Probes:
 
 
 def _voice() -> tuple[bool, Optional[bool]]:
-    p = whisper_model_path()
-    return (p.is_file(), file_sha_ok(p) if p.is_file() else None)
+    from brobuddy_core.whisper_models import MODELS, active
+    model_id, p = active()
+    if not p.is_file():
+        return (False, None)
+    return (True, file_sha_ok(p, MODELS[model_id].sha256) if model_id in MODELS else None)
 
 
 AI_TIMEOUT = 25.0

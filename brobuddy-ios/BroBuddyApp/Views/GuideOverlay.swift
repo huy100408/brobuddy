@@ -18,7 +18,6 @@ final class CompanionPanel: NSPanel {
         isReleasedWhenClosed = false
         ignoresMouseEvents = true
         animationBehavior = .none
-        sharingType = .none // never in BroBuddy's own screenshots
     }
 }
 
