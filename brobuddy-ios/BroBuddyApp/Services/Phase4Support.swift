@@ -5,6 +5,26 @@ enum Phase4 {
     /// Every user-visible string needs EN + VI; the call site passes `language.isVietnamese`.
     static func tr(_ vi: Bool, _ en: String, _ vn: String) -> String { vi ? vn : en }
 
+    /// Numbers follow the APP language, not the Mac's region: "1,2" in Vietnamese, "1.2" in English.
+    static func number(_ value: Double, digits: Int = 0, vi: Bool) -> String {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: vi ? "vi_VN" : "en_US")
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = digits
+        f.maximumFractionDigits = digits
+        return f.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    /// File sizes in the app language (`binary`: 1024-based, like the "492 MB" voice model).
+    static func bytes(_ count: Int64, vi: Bool, binary: Bool = false) -> String {
+        let base: Double = binary ? 1024 : 1000
+        let units = ["KB", "MB", "GB", "TB"]
+        guard Double(count) >= base else { return "\(count) " + (vi ? "byte" : count == 1 ? "byte" : "bytes") }
+        var value = Double(count) / base, unit = 0
+        while value >= base && unit < units.count - 1 { value /= base; unit += 1 }
+        return number(value, digits: value < 10 ? 1 : 0, vi: vi) + " " + units[unit]
+    }
+
     /// Unreserved characters only, so ids like `pack:My macro` can never alter the path or query.
     static func component(_ value: String) -> String {
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")

@@ -22,7 +22,7 @@ struct PairIPhoneCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     BuddyMascot(pose: .typing, size: 40, animated: false, portrait: true)
-                    Text(t("Take BroBuddy with you", "Mang BroBuddy theo bên mình"))
+                    Text(t("Take BroBuddy with you", "Mang BroBuddy theo bên người"))
                         .font(Buddy.display(17, .bold)).foregroundStyle(Buddy.ink)
                 }
                 step(1, t("Open BroBuddy on your iPhone.", "Mở BroBuddy trên iPhone."))

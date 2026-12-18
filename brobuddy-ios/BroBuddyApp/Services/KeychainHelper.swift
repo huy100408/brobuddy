@@ -35,7 +35,7 @@ public enum KeychainHelper {
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
-        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
+        return nonInteractive { SecItemAdd(addQuery as CFDictionary, nil) } == errSecSuccess
     }
 
     /// Loads the token from the Keychain. Weak or legacy default tokens count as missing.
@@ -116,13 +116,9 @@ public enum KeychainHelper {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
+            kSecAttrAccount as String: account
         ]
-        var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
+        guard let data = readData(query) else { return nil }
         return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -132,15 +128,53 @@ public enum KeychainHelper {
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: account
         ]
-        SecItemDelete(query as CFDictionary)
+        _ = nonInteractive { SecItemDelete(query as CFDictionary) }
+    }
+
+    /// Every Keychain read in the app goes through here; tests swap it to count reads.
+    nonisolated(unsafe) static var copyMatching: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+        = SecItemCopyMatching
+
+    /// One item's data, or nil. On the Mac this never shows the login-password prompt: each
+    /// update re-signs the app, so an old item's ACL stops trusting it and a normal read would
+    /// block the calling thread on SecurityAgent. Such an item reads as missing instead.
+    static func readData(_ query: [String: Any]) -> Data? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = nonInteractive { copyMatching(q as CFDictionary, &result) }
+        return status == errSecSuccess ? result as? Data : nil
+    }
+
+    #if os(macOS)
+    private static let interactionLock = NSLock()
+    #endif
+
+    /// Runs a Keychain call with user interaction off on the Mac (kSecUseAuthenticationUISkip
+    /// does not stop the legacy file-keychain ACL prompt; this does). No-op on iOS.
+    static func nonInteractive(_ call: () -> OSStatus) -> OSStatus {
+        #if os(macOS)
+        interactionLock.lock()
+        defer { interactionLock.unlock() }
+        var allowed: DarwinBoolean = true
+        SecKeychainGetUserInteractionAllowed(&allowed)
+        SecKeychainSetUserInteractionAllowed(false)
+        defer { SecKeychainSetUserInteractionAllowed(allowed.boolValue) }
+        #endif
+        return call()
     }
 
     /// Persists the complete `ServerConnectionSettings` and stores its token in Keychain.
     public static func saveSettings(_ settings: ServerConnectionSettings) {
-        // The Mac's own server token lives in the server's file; don't duplicate it.
+        #if os(macOS)
+        // The Mac's own server token lives in the server's file; never touch the Keychain for it.
+        if !settings.isLocalServer { saveToken(settings.token) }
+        #else
         if !(settings.isLocalServer && settings.token == serverTokenFromFiles()) {
             saveToken(settings.token)
         }
+        #endif
         var sanitized = settings
         sanitized.token = ""
         if let encoded = try? JSONEncoder().encode(sanitized) {
@@ -149,7 +183,7 @@ public enum KeychainHelper {
     }
 
     /// Loads `ServerConnectionSettings` with its token: on the Mac the local server's token
-    /// file first, then the Keychain. Never a built-in default token.
+    /// file (no Keychain), otherwise the Keychain. Never a built-in default token.
     public static func loadSettings() -> ServerConnectionSettings {
         var settings: ServerConnectionSettings
         if let data = UserDefaults.standard.data(forKey: settingsKey),
@@ -159,8 +193,9 @@ public enum KeychainHelper {
             settings = ServerConnectionSettings()
         }
         #if os(macOS)
-        if settings.isLocalServer, let fileToken = serverTokenFromFiles() {
-            settings.token = fileToken
+        // Launch path: the local server's token comes from its file only, never the Keychain.
+        if settings.isLocalServer {
+            settings.token = serverTokenFromFiles() ?? ""
             return settings
         }
         #endif

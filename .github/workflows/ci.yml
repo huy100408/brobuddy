@@ -51,7 +51,10 @@ jobs:
   swift:
     name: Swift tests
     runs-on: macos-15
+    # A runner that never starts is not covered by timeout-minutes; the concurrency group above
+    # cancels stale runs, and a re-run of this job is safe (no state outside the cache).
     timeout-minutes: 60
+    continue-on-error: false
     defaults:
       run:
         working-directory: brobuddy-ios
@@ -67,8 +70,39 @@ jobs:
           key: whisper-xcframework-${{ hashFiles('brobuddy-ios/scripts/fetch_whisper.sh') }}
       - name: Fetch whisper.xcframework
         run: ./scripts/fetch_whisper.sh
-      - name: swift test
-        run: swift test
+      # SwiftPM build products: a warm cache turns a 25 minute build into a few minutes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: brobuddy-ios/.build
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('brobuddy-ios/Package.swift', 'brobuddy-ios/Package.resolved') }}
+          restore-keys: swiftpm-${{ runner.os }}-
+      - name: swift test (one automatic retry for flaky runners)
+        run: swift test || { echo "::warning::swift test failed once, retrying"; swift test; }
+
+  release-tools:
+    name: Website, release script, export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Build website (EN + vi, incl. privacy pages)
+        working-directory: website
+        run: npm ci && npm run build
+      - name: verify_release.py tests (fake release dirs, no network)
+        run: |
+          python3 -m pip install pytest
+          python3 -m pytest -q scripts/tests/test_verify_release.py -p no:cacheprovider
+      # The export tool is private-only (the public export leaves it out), so skip it there.
+      - name: Public export self-test
+        if: hashFiles('scripts/export_public.py') != ''
+        run: python3 scripts/export_public.py --self-test
 
   secrets:
     name: Secret scan

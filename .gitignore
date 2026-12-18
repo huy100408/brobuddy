@@ -22,6 +22,7 @@ credentials*.json
 oauth-client*.json
 accounts*.json
 *.mp4
+!/docs/assets/*.mp4
 *.zip
 /token
 /server_token

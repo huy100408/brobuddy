@@ -7,6 +7,7 @@ import math
 import struct
 import time
 
+from brobuddy_core import pause
 from brobuddy_core.security import sensitive as _sensitive
 from brobuddy_core.screen_events import announce_capture
 
@@ -303,12 +304,13 @@ def _collect_frontmost_nodes():
 def _walk(root, window, deadline=None, menu_bar=True):
     bar = _ax_value(root, "AXMenuBar") if menu_bar else None
     menu_items = list(_ax_value(bar, "AXChildren") or []) if bar is not None else []
-    queue = [(window, None, True)] if window is not None else []
-    queue += [(item, None, False) for item in menu_items]  # titles only, no closed-menu descent
+    queue = [(window, None, True, "AXWindow")] if window is not None else []
+    # titles only, no closed-menu descent
+    queue += [(item, None, False, f"AXMenuBar/{i}") for i, item in enumerate(menu_items)]
     nodes, index = [], 0
     deadline = deadline or time.monotonic() + AX_TIME_BUDGET
     while index < len(queue) and len(nodes) < AX_NODE_CAP and time.monotonic() < deadline:
-        element, control, descend = queue[index]
+        element, control, descend, path = queue[index]
         index += 1
         role = _ax_value(element, "AXRole") or ""
         subrole = _ax_value(element, "AXSubrole") or ""
@@ -319,7 +321,8 @@ def _walk(root, window, deadline=None, menu_bar=True):
             break
         if geometry:
             node = {"role": str(role), "subrole": str(subrole), "x": geometry[0], "y": geometry[1],
-                    "width": geometry[2], "height": geometry[3], "control": control}
+                    "width": geometry[2], "height": geometry[3], "control": control,
+                    "path": path[:400]}  # child-index path, for re-finding a saved control
             for key, attribute in (("title", "AXTitle"), ("description", "AXDescription"),
                                    ("help", "AXHelp"), ("identifier", "AXIdentifier")):
                 value = _ax_value(element, attribute)
@@ -336,7 +339,7 @@ def _walk(root, window, deadline=None, menu_bar=True):
             # button: the row is the clickable item, so it stands in when no real control is above.
             is_item = role in ACTIONABLE_ROLES or (role == "AXRow" and control is None)
             child_control = node if node is not None and is_item else control
-            queue.extend((child, child_control, True) for child in children)
+            queue.extend((child, child_control, True, f"{path}/{i}") for i, child in enumerate(children))
     return nodes
 
 
@@ -363,8 +366,8 @@ def _clean(text, limit=60):
     return "".join(c for c in str(text or "") if ord(c) >= 32)[:limit]
 
 
-def _locate_element(query, label, duration):
-    nodes, window, brobuddy_rects = _collect_frontmost_nodes()
+def mark_visible(nodes, window, brobuddy_rects):
+    """Set node["rejected"] for hidden nodes; returns {id(node): display} for the visible ones."""
     displays = {}
     for node in nodes:  # visible = on a display, inside the target window, not under BroBuddy
         cx, cy = node["x"] + node["width"] / 2, node["y"] + node["height"] / 2
@@ -376,6 +379,12 @@ def _locate_element(query, label, duration):
         node["rejected"] = hidden
         if not hidden:
             displays[id(node)] = display
+    return displays
+
+
+def _locate_element(query, label, duration):
+    nodes, window, brobuddy_rects = _collect_frontmost_nodes()
+    displays = mark_visible(nodes, window, brobuddy_rects)
     node = rank_elements(query, nodes)
     if node is None:
         if sensitive_match(query, nodes):
@@ -463,10 +472,14 @@ def _focused_field_probe():
     role, subrole = str(_ax_value(element, "AXRole") or ""), str(_ax_value(element, "AXSubrole") or "")
     texts = [_ax_value(element, a) for a in ("AXTitle", "AXDescription", "AXHelp", "AXIdentifier", "AXPlaceholderValue")]
     texts = [t if isinstance(t, str) else None for t in texts]
+    role_description = str(_ax_value(element, "AXRoleDescription") or "")
     return {"sensitive": _sensitive.is_sensitive_element(
         role, subrole, texts[0], texts[1], texts[2], texts[3], placeholder=texts[4],
-        role_description=str(_ax_value(element, "AXRoleDescription") or ""),
-        protected=bool(_ax_value(element, "AXProtectedContent"))), "role": role}
+        role_description=role_description,
+        protected=bool(_ax_value(element, "AXProtectedContent"))), "role": role,
+        # Labels only (never the value): lets the policy tell a search field from a compose box.
+        "subrole": subrole, "title": texts[0] or "", "description": texts[1] or "", "help": texts[2] or "",
+        "identifier": texts[3] or "", "placeholder": texts[4] or "", "role_description": role_description}
 
 
 def _display_under_mouse():
@@ -619,6 +632,7 @@ async def _glide_then_click(pointer, gx, gy, button, double, info, gate_level=No
 
 async def _glide_then_click_inner(pointer, gx, gy, button, double, info, gate_level, said, epoch):
     start = _mouse_location()
+    started = time.monotonic()
     payload = dict(pointer, click=True)
     if _publish_pointer is not None:
         try:
@@ -628,6 +642,8 @@ async def _glide_then_click_inner(pointer, gx, gy, button, double, info, gate_le
     await asyncio.sleep(GLIDE_WAIT)
     if _stop_epoch != epoch:
         return dict(STOPPED_RESULT)
+    if pause.activity_since(started, ("mouse",)):  # the Mac app saw real user mouse input during the glide
+        return {"status": "cancelled", "error": "Click cancelled because you moved the mouse."}
     now = _mouse_location()
     if start and now and math.hypot(now[0] - start[0], now[1] - start[1]) > MOUSE_MOVED_LIMIT:
         return {"status": "cancelled", "error": "Click cancelled because you moved the mouse."}

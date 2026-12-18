@@ -108,7 +108,7 @@ def default_store():
 
 # Only explicit, successful reads/opens. No heuristic extraction from tool text.
 READ_FILE_TOOLS = frozenset({'read_file', 'read_image', 'open_in_editor', 'open_file', 'extract_text',
-                             'translate_summarize', 'read_claude_conversation'})
+                             'translate_summarize', 'read_claude_conversation', 'read_document'})
 
 
 def note_tool_result(name, args, result):

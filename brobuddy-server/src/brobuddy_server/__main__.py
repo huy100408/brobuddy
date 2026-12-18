@@ -108,6 +108,9 @@ def main() -> None:
         print(" Server Token:         [configured; see ~/.brobuddy/server_token]")
         print("=" * 65 + "\n")
 
+        from brobuddy_core import macos_symbols
+        macos_symbols.warm()  # before any worker thread touches PyObjC (lazy lookups race)
+
         uvicorn.run(
             app,
             host=cfg.server.host,

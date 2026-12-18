@@ -147,6 +147,7 @@ extension SettingsView.Category {
         case .intelligence: return "AI"
         case .voice: return vi ? "Giọng nói" : "Voice"
         case .connection: return vi ? "Kết nối" : "Connection"
+        case .privacy: return vi ? "Quyền riêng tư" : "Privacy"
         }
     }
 }
@@ -207,8 +208,22 @@ extension SettingsView {
                 DesktopAccessSettingsCard()
             }
             SettingsCard(title: vi ? "Phím tắt" : "Shortcuts", icon: "keyboard") { ShortcutsSettingsCard(vi: vi) }
+            SettingsCard(title: vi ? "Kiểm tra thiết lập" : "Check my setup", icon: "stethoscope") {
+                CheckMySetupCard(settings: settings, vi: vi) { action in
+                    switch action {
+                    case "open_ai_settings": selectedCategory = .intelligence
+                    case "open_remote_access": selectedCategory = .connection
+                    default: break // shortcuts live on this page
+                    }
+                }
+            }
             SettingsCard(title: vi ? "Thiết lập & tích hợp" : "Setup & integrations", icon: "puzzlepiece.extension.fill") {
-                Button(vi ? "Mở thiết lập và quyền" : "Open setup and permissions") { showSetup = true }
+                HStack {
+                    Button(vi ? "Mở thiết lập và quyền" : "Open setup and permissions") { showSetup = true }
+                    Button { showDemo = true } label: {
+                        Label(vi ? "Xem lại bản thử 60 giây" : "Replay the 60-second demo", systemImage: "play.circle.fill")
+                    }
+                }
                 OnboardingIntegrationCard(provider: "fish", settings: settings, model: localIntegrations)
                 Divider().overlay(Buddy.line)
                 OnboardingIntegrationCard(provider: "composio", settings: settings, model: localIntegrations)
@@ -226,6 +241,9 @@ extension SettingsView {
             Phase4IntelligenceSections(settings: settings, vi: vi, onOpenKnowledge: onOpenKnowledge)
         case .voice:
             SettingsCard(title: vi ? "Giọng nói & âm thanh" : "Speech & audio", icon: "waveform") { ttsVoiceCard }
+        case .privacy:
+            PrivacySettingsView(settings: settings, vi: vi, chatCount: agentClient.chatThreads.filter { !$0.messages.isEmpty }.count,
+                                clearChats: { for id in agentClient.chatThreads.map(\.id) { agentClient.deleteThread(id) } })
         case .connection:
             SettingsCard(title: vi ? "Máy chủ trên Mac" : "Mac server", icon: "server.rack") { MacServerUplinkCard(settings: $settings) }
             SettingsCard(title: vi ? "Ghép iPhone của bạn" : "Pair your iPhone", icon: "iphone") { PairIPhoneCard(settings: settings, vi: vi) }

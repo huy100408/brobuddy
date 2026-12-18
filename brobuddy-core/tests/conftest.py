@@ -37,3 +37,13 @@ def _no_real_ax_hit_test(monkeypatch):
 
     monkeypatch.setattr(pointer, "_element_at_point", lambda x, y: None)
     monkeypatch.setattr(pointer, "_focused_field_probe", lambda: {"sensitive": False})
+
+
+@pytest.fixture(autouse=True)
+def _unlocked_session(monkeypatch):
+    """The agent refuses desktop actions while the Mac is locked. Tests must not depend on whether the
+    developer's screen happens to be locked; a test that needs the locked path patches it itself."""
+    from brobuddy_core.tools import input as _input
+
+    if getattr(_input, "Quartz", None) is not None:
+        monkeypatch.setattr(_input.Quartz, "CGSessionCopyCurrentDictionary", lambda: {}, raising=False)

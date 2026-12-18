@@ -47,6 +47,7 @@ struct MacroStudioScreen: View {
                     details(selected)
                 }
             }
+            WalkthroughsSection(vi: c.vi)
         }
         .task(id: connected) {
             guard !still else { return }

@@ -214,6 +214,80 @@ class AmbientSuggestionEvent(BaseEvent):
     source_path: Optional[str] = None
 
 
+@dataclass
+class ScreenChangedEvent(BaseEvent):
+    """Internal (not sent to clients): the watched screen region changed. region = global points."""
+    event_type: str = "screen_changed"
+    seq: int = 0
+    magnitude: float = 0.0
+    region: Optional[Dict[str, float]] = None
+
+
+@dataclass
+class WalkthroughStepEvent(BaseEvent):
+    event_type: str = "walkthrough_step"
+    walk_id: str = ""
+    step: int = 1
+    total_max: int = 12
+    generation: int = 0
+    instruction: str = ""
+    target: Optional[Dict[str, Any]] = None
+    source: str = "live"
+    app: str = ""
+
+
+@dataclass
+class WalkthroughBackEvent(BaseEvent):
+    event_type: str = "walkthrough_back"
+    walk_id: str = ""
+    step: int = 1
+    generation: int = 0
+
+
+@dataclass
+class WalkthroughDoneEvent(BaseEvent):
+    event_type: str = "walkthrough_done"
+    walk_id: str = ""
+    steps: int = 0
+    can_save: bool = False
+    summary: str = ""
+
+
+@dataclass
+class WalkthroughAbandonedEvent(BaseEvent):
+    event_type: str = "walkthrough_abandoned"
+    walk_id: str = ""
+    step: int = 0
+    reason: str = "stopped"
+
+
+@dataclass
+class ActionPreviewEvent(BaseEvent):
+    """About to act: show the user what, where. ``hold_ms`` > 0 waits for preview_response."""
+    event_type: str = "action_preview"
+    preview_id: str = ""
+    tool: str = ""
+    friendly_label: str = ""
+    target: Optional[Dict[str, Any]] = None
+    hold_ms: int = 0
+    app: str = ""
+
+
+@dataclass
+class PausedEvent(BaseEvent):
+    """The user took over (mouse/keyboard): the task waits before its next acting tool."""
+    event_type: str = "paused"
+    reason: str = ""
+    kind: str = ""
+    resume_after_s: float = 0.0
+
+
+@dataclass
+class ResumedEvent(BaseEvent):
+    event_type: str = "resumed"
+    reason: str = "quiet"
+
+
 Handler = Callable[[BaseEvent], Any]
 
 

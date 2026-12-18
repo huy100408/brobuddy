@@ -46,7 +46,7 @@ enum BuddySnapshotScenes {
         for (name, dark, vi, recording) in [("shortcuts-light", false, false, false), ("shortcuts-dark", true, false, false),
                                             ("shortcuts-vi-light", false, true, false), ("shortcuts-vi-dark", true, true, false),
                                             ("shortcuts-recording-dark", true, false, true)] {
-            scenes.append((name, dark, CGSize(width: 820, height: 700), AnyView(ZStack {
+            scenes.append((name, dark, CGSize(width: 820, height: 520), AnyView(ZStack {
                 BuddySkyBackground()
                 SettingsCard(title: vi ? "Phím tắt" : "Shortcuts", icon: "keyboard") {
                     ShortcutsSettingsCard(shortcuts: snapshotShortcuts(conflict: !recording), vi: vi,
@@ -55,9 +55,41 @@ enum BuddySnapshotScenes {
                 .padding(24)
             })))
         }
+        // Wave 4: clash chips (Raycast on push to talk, macOS on ask-about-this).
+        for (name, dark, vi) in [("shortcut-clash-light", false, false), ("shortcut-clash-dark", true, false),
+                                 ("shortcut-clash-vi-light", false, true), ("shortcut-clash-vi-dark", true, true)] {
+            scenes.append((name, dark, CGSize(width: 820, height: 640), AnyView(ZStack {
+                BuddySkyBackground()
+                SettingsCard(title: vi ? "Phím tắt" : "Shortcuts", icon: "keyboard") {
+                    ShortcutsSettingsCard(shortcuts: snapshotShortcuts(conflict: false, clashes: true), vi: vi)
+                }
+                .padding(24)
+            })))
+        }
+        // Wave 4: the honest privacy page (live facts, here a fixed picture): Whisper installed + Fish key saved.
+        for (name, dark, vi) in [("privacy-light", false, false), ("privacy-dark", true, false),
+                                 ("privacy-vi-light", false, true), ("privacy-vi-dark", true, true)] {
+            scenes.append((name, dark, CGSize(width: 820, height: 1300), AnyView(ZStack(alignment: .top) {
+                BuddySkyBackground()
+                PrivacyPanel(picture: PrivacyPicture.sample, vi: vi, chatCount: 4, deleted: ["reminders"]).padding(24)
+            })))
+        }
+        scenes.append(("privacy-offline-light", false, CGSize(width: 820, height: 320), AnyView(ZStack(alignment: .top) {
+            BuddySkyBackground()
+            PrivacyPanel(picture: nil, vi: false, failed: true).padding(24)
+        })))
         let startup = BroBuddyStartupView(audioPlayer: audio, serverManager: ServerProcessManager(), honorific: "Huy") {}
         scenes.append(("startup-light", false, size, AnyView(ZStack { startup.buddyStage })))
         scenes.append(("startup-dark", true, size, AnyView(ZStack { startup.buddyStage })))
+        GuideSession.shared.snapshot(mode: .preview) // Home's picker; surface poses reset it
+        for dark in [false, true] {
+            let tag = dark ? "dark" : "light"
+            scenes.append(("wave2-home-\(tag)", dark, size, AnyView(shell(.home, items: [], dark: dark))))
+            // Wave 3: a dropped PDF, its reading card and an answer with page citations.
+            scenes.append(("wave3-home-document-\(tag)", dark, size, AnyView(shell(.home, items: documentConversation, dark: dark))))
+            scenes.append(("wave3-home-document-vi-\(tag)", dark, size,
+                           AnyView(shell(.home, items: documentConversationVI, dark: dark, vi: true))))
+        }
         return scenes
     }
 
@@ -147,7 +179,7 @@ enum BuddySnapshotScenes {
     /// The menu bar card as its window shows it: MenuBarExtra(.window) is a system panel with
     /// rounded corners, which a bare view render lacks, so the harness clips the same way.
     @MainActor
-    private static func popover() -> some View {
+    static func popover() -> some View {
         MenuBarView(bridge: .shared)
             .background(Color(nsColor: .windowBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -155,16 +187,25 @@ enum BuddySnapshotScenes {
     }
 
     @MainActor
-    private static func snapshotShortcuts(conflict: Bool) -> DesktopShortcuts {
+    private static func snapshotShortcuts(conflict: Bool, clashes: Bool = false) -> DesktopShortcuts {
         let defaults = UserDefaults(suiteName: "buddy.snapshots.shortcuts") ?? .standard
         defaults.removeObject(forKey: DesktopShortcuts.storageKey)
         let shortcuts = DesktopShortcuts(defaults: defaults, register: { _, _ in true }, unregister: { _ in })
         if conflict { shortcuts.rebind(.stopAll, to: ShortcutAction.pushToTalk.defaultCombo) }
+        if clashes {
+            let free = ShortcutClash.Binding(id: "", keyCode: 38, modifiers: ShortcutClash.control | ShortcutClash.option)
+            let fake = [ShortcutClash.Clash(bindingID: ShortcutAction.pushToTalk.rawValue, owner: "Raycast", kind: .app,
+                                            suggestion: .init(id: ShortcutAction.pushToTalk.rawValue, keyCode: free.keyCode, modifiers: free.modifiers)),
+                        ShortcutClash.Clash(bindingID: ShortcutAction.askAboutThis.rawValue, owner: "Spotlight", kind: .system,
+                                            suggestion: .init(id: ShortcutAction.askAboutThis.rawValue, keyCode: 40, modifiers: free.modifiers))]
+            shortcuts.clashCheck = { _ in fake }
+            shortcuts.preset(clashes: fake)
+        }
         return shortcuts
     }
 
     /// A plain wallpaper so translucent surfaces have something to sit on.
-    private static func desk<V: View>(_ dark: Bool, top: Bool = true, @ViewBuilder _ content: () -> V) -> some View {
+    static func desk<V: View>(_ dark: Bool, top: Bool = true, @ViewBuilder _ content: () -> V) -> some View {
         ZStack(alignment: top ? .top : .center) {
             LinearGradient(colors: dark ? [Color(red: 0.10, green: 0.12, blue: 0.22), Color(red: 0.22, green: 0.16, blue: 0.30)]
                                         : [Color(red: 0.62, green: 0.78, blue: 0.93), Color(red: 0.93, green: 0.80, blue: 0.74)],
@@ -179,11 +220,12 @@ enum BuddySnapshotScenes {
     @MainActor private static let speech = SpeechRecognizerService()
     @MainActor private static let screen = ScreenWebSocketClient()
     @MainActor private static let language = LanguageManager(language: "en", defaults: UserDefaults(suiteName: "buddy.snapshots") ?? .standard)
+    @MainActor private static let languageVI = LanguageManager(language: "vi", defaults: UserDefaults(suiteName: "buddy.snapshots.vi") ?? .standard)
     @MainActor private static let updates = AppUpdateService()
     @MainActor private static var seeded = false
 
     @MainActor
-    private static func shell(_ route: BuddyRoute, items: [HUDFeedItem]?, mood: BuddyMood? = nil, dark: Bool = false) -> some View {
+    private static func shell(_ route: BuddyRoute, items: [HUDFeedItem]?, mood: BuddyMood? = nil, dark: Bool = false, vi: Bool = false) -> some View {
         if !seeded {
             seeded = true
             UserDefaults.standard.set("Huy", forKey: ProfilePreferences.honorificKey)
@@ -198,7 +240,7 @@ enum BuddySnapshotScenes {
         }
         return BuddyShellView(
             agentClient: agent, audioPlayer: audio, speechRecognizer: speech,
-            screenClient: screen, language: language, settings: .constant(offline(dark)),
+            screenClient: screen, language: vi ? languageVI : language, settings: .constant(offline(dark)),
             reconnect: {}, previewItems: items, previewMood: mood, route: route
         )
         .environmentObject(updates)
@@ -265,6 +307,32 @@ enum BuddySnapshotScenes {
         ```
         """),
         HUDFeedItem(kind: .userCommand, title: "You", detail: "Yes please, and tell me when it's green."),
+    ]
+
+    static let documentConversation: [HUDFeedItem] = [
+        HUDFeedItem(kind: .userCommand, title: "You", detail: "What's the main argument? 📎 [Biology essay.pdf]"),
+        HUDFeedItem(kind: .systemStatus, title: DocumentCard.feedTitle, detail: "Biology essay.pdf",
+                    hudPayload: #"{"type":"document_reading","status":"reading","name":"Biology essay.pdf","kind":"pdf","pages":12,"paginated":true,"chars":31877}"#),
+        HUDFeedItem(kind: .brobuddyVoice, title: "BroBuddy", detail: """
+        The essay argues that **coral reefs recover faster when fishing is limited nearby** (p. 2).
+
+        - Reefs in protected zones regrew about twice as fast after bleaching (p. 5)
+        - Parrotfish keep algae down so young coral can settle (p. 7)
+        - The conclusion asks for more no-fishing zones near schools' field-trip sites (p. 11)
+        """),
+    ]
+
+    static let documentConversationVI: [HUDFeedItem] = [
+        HUDFeedItem(kind: .userCommand, title: "You", detail: "Luận điểm chính là gì? 📎 [Bài luận Sinh học.pdf]"),
+        HUDFeedItem(kind: .systemStatus, title: DocumentCard.feedTitle, detail: "Bài luận Sinh học.pdf",
+                    hudPayload: #"{"type":"document_reading","status":"reading","name":"Bài luận Sinh học.pdf","kind":"pdf","pages":12,"paginated":true,"chars":31877}"#),
+        HUDFeedItem(kind: .brobuddyVoice, title: "BroBuddy", detail: """
+        Bài luận cho rằng **rạn san hô phục hồi nhanh hơn khi hạn chế đánh bắt cá gần đó** (tr. 2).
+
+        - San hô trong khu bảo tồn mọc lại nhanh gấp đôi sau khi bị tẩy trắng (tr. 5)
+        - Cá vẹt ăn bớt tảo nên san hô non có chỗ bám (tr. 7)
+        - Phần kết đề xuất thêm khu cấm đánh bắt gần nơi học sinh đi thực tế (tr. 11)
+        """),
     ]
 
     static let sampleApproval = SecurityApprovalRequest(

@@ -103,7 +103,7 @@ private struct GuideBatch: Identifiable {
     var fading = false
 }
 
-private struct InkView: View, Animatable {
+struct InkView: View, Animatable {
     let ink: [GuideInk]
     var progress: CGFloat
     var animatableData: CGFloat {
@@ -118,7 +118,8 @@ private struct InkView: View, Animatable {
             for (index, item) in ink.enumerated() {
                 let partial = item.path.trimmedPath(from: 0, to: progress)
                 for (width, color) in [(GuideInk.keyline, Color.white.opacity(0.9)), (GuideInk.core, blue)] {
-                    context.stroke(partial, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                    context.stroke(partial, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round,
+                                                                                    dash: item.stroke.soft ? [6, 6] : []))
                 }
                 if index == 0, progress < 1, let nib = partial.currentPoint {
                     // The pencil's graphite point sits exactly on the ink's leading end.

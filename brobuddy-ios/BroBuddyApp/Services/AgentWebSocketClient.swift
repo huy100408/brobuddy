@@ -481,9 +481,9 @@ public final class AgentWebSocketClient: ObservableObject {
 
     // MARK: - Outbound Agent Commands & Security Gatekeeper Responses
 
-    public func sendCommand(_ text: String, attachments: [FileAttachment] = []) {
+    public func sendCommand(_ text: String, attachments: [FileAttachment] = [], documents: [URL] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || !attachments.isEmpty else { return }
+        guard !trimmed.isEmpty || !attachments.isEmpty || !documents.isEmpty else { return }
         #if os(iOS)
         // One cloud turn at a time: a second send would cancel a turn whose quota is already spent.
         if cloudTask != nil && !macLinked {
@@ -508,9 +508,11 @@ public final class AgentWebSocketClient: ObservableObject {
         lastSentCommandText = trimmed
         lastSentCommandAt = now
 
-        let displayCommand = attachments.isEmpty
+        let files = attachments.map(\.name) + documents.map(\.lastPathComponent)
+        let fallback = documents.isEmpty ? "Process attached file(s)" : (appLanguage == "vi" ? "Tóm tắt tài liệu này" : "Summarize this document")
+        let displayCommand = files.isEmpty
             ? trimmed
-            : (trimmed.isEmpty ? "Process attached file(s)" : trimmed) + " 📎 [\(attachments.map { $0.name }.joined(separator: ", "))]"
+            : (trimmed.isEmpty ? fallback : trimmed) + " 📎 [\(files.joined(separator: ", "))]"
 
         appendFeedItem(
             HUDFeedItem(
@@ -527,8 +529,15 @@ public final class AgentWebSocketClient: ObservableObject {
         }
         #endif
         executionState = .thinking
-        let effectiveText = trimmed.isEmpty ? "Please review and process the attached files." : trimmed
-        sendPacket(.command(effectiveText, language: appLanguage, userToken: userToken, attachments: attachments, conversationId: activeThreadId))
+        // With documents and no question the server picks the summary directive in the right language.
+        let effectiveText = trimmed.isEmpty && documents.isEmpty ? "Please review and process the attached files." : trimmed
+        var packet = OutboundAgentPacket.command(effectiveText, language: appLanguage, userToken: userToken,
+                                                 attachments: attachments, conversationId: activeThreadId)
+        #if os(macOS)
+        packet.mode = GuideSession.shared.mode.rawValue
+        if !documents.isEmpty { packet.documents = documents.prefix(3).map { .init(path: $0.path) } }
+        #endif
+        sendPacket(packet)
     }
 
     /// Sends an operator decision (`APPROVE`, `DENY`, or `SECURE_INPUT`) to resolve a paused HITL action.
@@ -624,6 +633,30 @@ public final class AgentWebSocketClient: ObservableObject {
 
     #if os(macOS)
     var onCompanionEvent: ((CompanionEvent) -> Void)?
+    /// Wave 3: a reminder rang (the desktop companion shows it).
+    var onReminderDue: ((ReminderDue) -> Void)?
+
+    /// Snooze / Done from the companion's reminder bubble.
+    func reminderChoice(_ due: ReminderDue, _ choice: ReminderChoice) async {
+        guard let settings = currentSettings else { return }
+        let api = LocalServerRedirectBlocker.client
+        switch choice {
+        case .snooze(let minutes): _ = try? await api.snoozeReminder(due.id, minutes: minutes, using: settings)
+        case .done: _ = try? await api.finishReminder(due.id, using: settings)
+        case .dismiss: break
+        }
+    }
+    /// Wave 2: modes, walkthroughs, previews, pause.
+    var onGuideEvent: ((GuideEvent) -> Void)?
+
+    /// Small JSON control frames (set_mode, walkthrough_*, preview_response, user_activity).
+    /// Dropped silently when not linked: none of them is worth an error banner.
+    func sendJSON(_ frame: [String: Any]) {
+        guard let task = webSocketTask, macLinked, JSONSerialization.isValidJSONObject(frame),
+              let data = try? JSONSerialization.data(withJSONObject: frame),
+              let text = String(data: data, encoding: .utf8) else { return }
+        task.send(.string(text)) { _ in }
+    }
     /// Server-side "stop everything" (this Mac, the phone or any client). Argument: reason.
     var onStopAll: ((String) -> Void)?
     /// (true on start / false on end, source).
@@ -698,8 +731,26 @@ public final class AgentWebSocketClient: ObservableObject {
         case "mascot_pose", "draw_strokes", "draw_clear", "ambient_suggestion", "security_shield", "macro_recording":
             if let event = CompanionEvent.decode(data) { onCompanionEvent?(event) }
             return
+        case let t where GuideWire.inbound.contains(t):
+            if let event = GuideWire.parse(object) { onGuideEvent?(event) }
+            return
         case "stop_all":
             onStopAll?(String((object["reason"] as? String ?? "").prefix(200)))
+            return
+        case "reminder_due":
+            // Wave 3: the companion pops up; with no companion, a notification.
+            if let due = ReminderDue.decode(data) {
+                if let show = onReminderDue { show(due) } else { ReminderNotifier.post(due) }
+            }
+            return
+        case "reminders_changed":
+            NotificationCenter.default.post(name: .brobuddyRemindersChanged, object: nil)
+            return
+        case "document_reading":
+            if let card = DocumentCard.decode(data) {
+                appendFeedItem(HUDFeedItem(kind: .systemStatus, title: DocumentCard.feedTitle, detail: card.name,
+                                           hudPayload: String(data: data, encoding: .utf8)))
+            }
             return
         case "screen_capture":
             if let phase = object["phase"] as? String, phase == "start" || phase == "end" {

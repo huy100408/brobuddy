@@ -26,6 +26,8 @@ final class DesktopCompanion: NSObject {
     private let overlay: GuideOverlay
     private let slot = SuggestionSlot()
     private var bubble: CompanionPanel?
+    private var reminderBubble: CompanionPanel?
+    private var reminderExpiry: Task<Void, Never>?
     private var moveMonitors: [Any] = []
     private var subscriptions = Set<AnyCancellable>()
     private var wake: Task<Void, Never>?
@@ -51,6 +53,7 @@ final class DesktopCompanion: NSObject {
         super.init()
         defaults.register(defaults: [Self.enabledKey: true])
         client.onCompanionEvent = { [weak self] in self?.receive($0) }
+        client.onReminderDue = { [weak self] in self?.showReminder($0) }
         slot.changed = { [weak self] in self?.displaySuggestion($0) }
         overlay.onEmpty = { [weak self] in self?.returnHome() }
         client.$macLinked.removeDuplicates().dropFirst().filter { !$0 }.sink { [weak self] _ in
@@ -121,6 +124,7 @@ final class DesktopCompanion: NSObject {
     func stopEverything() {
         overlay.clear("") // also flies home when he was visiting a mark
         slot.show(nil)
+        closeReminder()
         poseBeforeLooking = nil
         model.pose = .normal
         returnHome()
@@ -160,6 +164,7 @@ final class DesktopCompanion: NSObject {
         model.moving = false
         overlay.clear("")
         slot.show(nil)
+        closeReminder()
         moveMonitors.forEach { NSEvent.removeMonitor($0) }
         moveMonitors.removeAll()
         panelSubscriptions.removeAll()
@@ -273,6 +278,35 @@ final class DesktopCompanion: NSObject {
         }
     }
 
+    // MARK: Walkthrough and preview marks
+
+    var frame: CGRect? { panel?.frame }
+    var isShown: Bool { panel?.isVisible == true }
+
+    /// Ring (and strand) around a control; he flies over and points. Lives until `unmark`.
+    func mark(_ drawing: CompanionDrawing) { guide(drawing) }
+    func unmark(_ id: String) { overlay.clear(id); neighbours = [] }
+
+    /// Where he would stand to point at an AppKit `ring`, or nil while he is hidden.
+    func landing(at ring: CGRect, in visible: CGRect) -> CGRect? {
+        guard panel != nil else { return nil }
+        return CompanionDisplay.pointing(at: ring, anchors: host?.render.anchors ?? CompanionDisplay.fallbackAnchors, in: visible,
+                                         avoid: neighbours).frame
+    }
+
+    /// Controls next to the next marked target (AppKit): he lands where he covers none of them.
+    /// Set right before `mark`; used by `landing` and the flight, cleared by `unmark`.
+    var neighbours: [CGRect] = []
+
+    /// Walkthrough finished: the happy clip for a few seconds, then back to normal.
+    func celebrate() {
+        model.pose = .success
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.2))
+            if self?.model.pose == .success { self?.model.pose = .normal }
+        }
+    }
+
     private func guide(_ drawing: CompanionDrawing) {
         let screens = NSScreen.screens
         guard let primary = screens.first else { return }
@@ -288,9 +322,11 @@ final class DesktopCompanion: NSObject {
                 // The hand's visible tip, not the window centre, goes next to the marker.
                 let ring = displays[index].appKit(box)
                 let anchors = host?.render.anchors ?? CompanionDisplay.fallbackAnchors
-                let landing = CompanionDisplay.pointing(at: ring, anchors: anchors, in: screens[index].visibleFrame)
+                let landing = CompanionDisplay.pointing(at: ring, anchors: anchors, in: screens[index].visibleFrame, avoid: neighbours)
                 visiting = true
                 pointing = landing.side
+                aim = CompanionDisplay.aim(frame: landing.frame, side: landing.side,
+                                           anchor: anchors[landing.side] ?? CompanionDisplay.fallbackAnchors[landing.side]!, at: ring)
                 arrival = fly(to: landing.frame.origin, reduced: reduced)
                 break
             }
@@ -302,6 +338,8 @@ final class DesktopCompanion: NSObject {
     private var pointing = 0 {
         didSet { if pointing == 0 { host?.render.point(0) } }
     }
+    /// Screen direction from his shoulder to the marker (`CompanionDisplay.aim`).
+    private var aim = CGVector.zero
 
     private func returnHome() {
         guard visiting, !dragging, let home else { return }
@@ -317,7 +355,7 @@ final class DesktopCompanion: NSObject {
         guard !reduced, start != end else {
             panel.setFrameOrigin(end)
             model.moving = false
-            host?.render.point(pointing)
+            host?.render.point(pointing, aim: aim)
             updateHit()
             placeBubble()
             return nil
@@ -332,7 +370,7 @@ final class DesktopCompanion: NSObject {
                 self.placeBubble()
                 if elapsed >= CompanionFlight.duration {
                     self.model.moving = false
-                    self.host?.render.point(self.pointing)
+                    self.host?.render.point(self.pointing, aim: self.aim)
                     self.updateHit()
                     return
                 }
@@ -360,12 +398,51 @@ final class DesktopCompanion: NSObject {
     }
 
     private func placeBubble() {
-        guard let bubble, let panel, let visible = panel.screen?.visibleFrame else { return }
+        guard let panel, let visible = panel.screen?.visibleFrame else { return }
         let anchor = panel.frame
-        var rect = bubble.frame
-        rect.origin.x = anchor.midX - rect.width / 2
-        rect.origin.y = anchor.maxY + rect.height < visible.maxY ? anchor.maxY : anchor.minY - rect.height
-        bubble.setFrameOrigin(CompanionDisplay.fit(rect, in: visible).origin)
+        for bubble in [bubble, reminderBubble].compactMap({ $0 }) {
+            var rect = bubble.frame
+            rect.origin.x = anchor.midX - rect.width / 2
+            rect.origin.y = anchor.maxY + rect.height < visible.maxY ? anchor.maxY : anchor.minY - rect.height
+            bubble.setFrameOrigin(CompanionDisplay.fit(rect, in: visible).origin)
+        }
+    }
+
+    // MARK: Reminders (wave 3)
+
+    /// A reminder rang: he hops into view with a speech bubble (Snooze 5 / Snooze 10 / Done). Hidden or
+    /// switched off, a notification instead. Unanswered for 3 minutes, it leaves a notification behind.
+    func showReminder(_ due: ReminderDue) {
+        guard panel != nil else { ReminderNotifier.post(due); return }
+        slot.show(nil) // the reminder wins over an ambient suggestion
+        closeReminder()
+        let content = ReminderBubbleView(due: due) { [weak self] choice in
+            guard let self else { return }
+            self.closeReminder()
+            if choice != .dismiss, let client = self.client { Task { await client.reminderChoice(due, choice) } }
+            if choice == .done { self.celebrate() }
+        }
+        let host = NSHostingView(rootView: content)
+        let window = CompanionPanel(frame: CGRect(origin: .zero, size: host.fittingSize))
+        window.contentView = host
+        window.ignoresMouseEvents = false
+        reminderBubble = window
+        model.pose = due.missed ? .tired : .normal // no celebrating prop: the bubble carries the bell
+        placeBubble()
+        present(window)
+        reminderExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(180)) } catch { return }
+            self?.closeReminder()
+            ReminderNotifier.post(due)
+        }
+    }
+
+    private func closeReminder() {
+        reminderExpiry?.cancel()
+        reminderExpiry = nil
+        reminderBubble?.orderOut(nil)
+        reminderBubble = nil
+        if model.pose == .tired || model.pose == .success { model.pose = .normal }
     }
 }
 #endif

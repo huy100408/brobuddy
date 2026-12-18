@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import CryptoKit
 import whisper
 
 /// The loaded context, for the exit handler (C callbacks cannot capture the actor).
@@ -75,17 +74,26 @@ actor WhisperEngine {
         return true
     }
 
-    private static func download(to file: URL) async -> Bool {
+    /// Downloads the model now (resumes an interrupted try, verifies SHA-256). Setup's voice step
+    /// and Check my setup's "Download voice model" call this; `load()` uses it too.
+    static func downloadModel(progress: @escaping (_ done: Int64, _ total: Int64?) -> Void = { _, _ in }) async -> Bool {
+        if isInstalled { return true }
+        return await download(to: modelFile, progress: progress)
+    }
+
+    /// Bytes kept from an interrupted download (shown as "resumes at 120 MB").
+    static var partialBytes: Int64 { job(modelFile).resumableBytes }
+
+    private static func job(_ file: URL) -> ResumableDownload {
         let config = URLSessionConfiguration.default
         config.allowsExpensiveNetworkAccess = false // 492 MB: Wi-Fi / wired only on iPhone
         config.timeoutIntervalForResource = 3600
+        return ResumableDownload(url: modelURL, destination: file, sha256: modelSHA256, configuration: config)
+    }
+
+    private static func download(to file: URL, progress: @escaping (Int64, Int64?) -> Void = { _, _ in }) async -> Bool {
         do {
-            let (tmp, response) = try await URLSession(configuration: config).download(from: modelURL)
-            defer { try? FileManager.default.removeItem(at: tmp) }
-            guard (response as? HTTPURLResponse)?.statusCode == 200, try sha256(of: tmp) == modelSHA256 else { return false }
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(at: file)
-            try FileManager.default.moveItem(at: tmp, to: file)
+            try await job(file).run(progress: progress)
             var url = file
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
@@ -94,14 +102,6 @@ actor WhisperEngine {
         } catch {
             return false
         }
-    }
-
-    private static func sha256(of file: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Transcribes 16 kHz mono samples in "en" or "vi". Empty for silence or failure.

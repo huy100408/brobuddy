@@ -355,6 +355,15 @@ extension BroBuddyAPIClient {
         return try await routerTest(body, settings: settings)
     }
 
+    /// Setup's "say hi": a real tiny generation from `kind` ("auto" included); `reply` is the greeting.
+    func sayHi(_ kind: String, using settings: ServerConnectionSettings) async throws -> RouterTestResult {
+        let data = try await performRequest(path: "/api/settings/router/test", method: "POST",
+                                            body: try JSONSerialization.data(withJSONObject: ["provider": kind, "say_hi": true] as [String: Any],
+                                                                             options: [.sortedKeys]),
+                                            timeout: 60, settings: settings)
+        return try JSONDecoder().decode(RouterTestResult.self, from: data)
+    }
+
     private func routerTest(_ body: [String: String], settings: ServerConnectionSettings) async throws -> RouterTestResult {
         let data = try await performRequest(path: "/api/settings/router/test", method: "POST",
                                             body: try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]),

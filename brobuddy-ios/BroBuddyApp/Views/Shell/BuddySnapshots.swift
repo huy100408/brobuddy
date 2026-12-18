@@ -18,7 +18,7 @@ enum BuddySnapshots {
                 render(view, size: size, dark: dark, to: dir.appendingPathComponent("\(name).png"))
             }
             // Out-of-window surfaces read the shared bridge, so each poses it right before rendering.
-            for (name, dark, size, pose, view) in BuddySnapshotScenes.surfaces() where name.hasPrefix(prefix) {
+            for (name, dark, size, pose, view) in BuddySnapshotScenes.surfaces() + GuideSnapshotScenes.all() + SetupSnapshotScenes.all() + Wave3SnapshotScenes.all() where name.hasPrefix(prefix) {
                 pose()
                 render(view, size: size, dark: dark, to: dir.appendingPathComponent("\(name).png"))
             }

@@ -76,11 +76,14 @@ final class AppUpdateService: ObservableObject {
     func checkForUpdates() async {
         guard state != .checking else { return }
         handoffMessage = nil
-        guard let installed = installedVersion(), let local = ReleaseVersion(installed) else {
+        state = .checking
+        // Off the main thread: a re-signed build reading ~/Documents waits on the TCC prompt.
+        let read = installedVersion
+        guard let installed = await Task.detached(operation: { read() }).value,
+              let local = ReleaseVersion(installed) else {
             state = .unknownInstalledVersion
             return
         }
-        state = .checking
         do {
             let release = try Release.parse(try await fetch())
             guard let remote = ReleaseVersion(release.version) else { throw CheckError.invalidManifest }

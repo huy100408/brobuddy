@@ -29,6 +29,13 @@ struct GuideStroke: Decodable, Equatable {
     let points: [CGPoint]
     let caption: String
     let step: Int?
+    /// Dashed ink: "I think it's here" (a best-guess walkthrough target).
+    var soft = false
+
+    /// App-made marks (walkthrough ring and strand), already validated by construction.
+    init(kind: Kind, points: [CGPoint], caption: String = "", step: Int? = nil, soft: Bool = false) {
+        self.kind = kind; self.points = points; self.caption = caption; self.step = step; self.soft = soft
+    }
 
     private enum Key: CodingKey { case type, rect, point, from, to, points, label, text, step }
     private struct Point: Decodable {

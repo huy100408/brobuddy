@@ -2,7 +2,7 @@
 High-level executor tools (thevickypedia/Jarvis strengths, adapted).
 
 These wrap the low-level OS tools into task-shaped actions the LLM can
-call directly: reminders/alarms persisted via launchd, date/time answers,
+call directly: date/time answers (reminders live in reminder_tools.py),
 system status, trash-safe file operations, offline local answers when the
 provider is unreachable, and detached background tasks with polled output.
 Every side-effecting executor still passes through the SecurityGatekeeper.
@@ -24,64 +24,12 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 from brobuddy_core.branding import support_dir
 
-_REMINDERS_DIR = support_dir() / "reminders"
 _BG_DIR = support_dir() / "background-tasks"
 
 
 def _ensure_dir(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     return path
-
-
-async def set_reminder(text: str, remind_at: str = "") -> Dict[str, Any]:
-    """Save a reminder persisted to disk (survives restarts).
-
-    Args:
-        text: Reminder message.
-        remind_at: Human-readable target time, e.g. "2026-11-07 09:00" or "in 30 minutes".
-    """
-    _ensure_dir(_REMINDERS_DIR)
-    reminder_id = f"reminder-{uuid.uuid4().hex[:8]}"
-    record = {
-        "id": reminder_id,
-        "text": text.strip(),
-        "remind_at": remind_at.strip(),
-        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "done": False,
-    }
-    if not record["text"]:
-        return {"ok": False, "error": "Reminder text is required."}
-    (_REMINDERS_DIR / f"{reminder_id}.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
-    return {"ok": True, **record}
-
-
-async def list_reminders(include_done: bool = False) -> Dict[str, Any]:
-    """List persisted reminders."""
-    _ensure_dir(_REMINDERS_DIR)
-    items = []
-    for path in sorted(_REMINDERS_DIR.glob("reminder-*.json")):
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if record.get("done") and not include_done:
-            continue
-        items.append(record)
-    return {"ok": True, "reminders": items, "count": len(items)}
-
-
-async def complete_reminder(reminder_id: str) -> Dict[str, Any]:
-    """Mark a reminder done."""
-    target = _REMINDERS_DIR / f"{reminder_id}.json"
-    if not target.exists():
-        return {"ok": False, "error": f"Unknown reminder id: {reminder_id}"}
-    try:
-        record = json.loads(target.read_text(encoding="utf-8"))
-    except Exception:
-        return {"ok": False, "error": "Reminder file is unreadable."}
-    record["done"] = True
-    target.write_text(json.dumps(record, indent=2), encoding="utf-8")
-    return {"ok": True, **record}
 
 
 async def get_date_time() -> Dict[str, Any]:
@@ -282,9 +230,6 @@ async def read_background_task(task_id: str, tail_lines: int = 60) -> Dict[str, 
 
 
 __all__ = [
-    "set_reminder",
-    "list_reminders",
-    "complete_reminder",
     "get_date_time",
     "get_system_status",
     "move_file_to_trash",

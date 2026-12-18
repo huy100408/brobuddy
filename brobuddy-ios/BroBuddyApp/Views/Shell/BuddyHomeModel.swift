@@ -39,14 +39,14 @@ enum BuddyMood: Equatable {
     func caption(vi: Bool) -> String {
         switch self {
         case .idle: return vi ? "Sẵn sàng giúp bạn!" : "Ready when you are!"
-        case .listening: return vi ? "Mình đang nghe nè…" : "I'm all ears…"
-        case .thinking: return vi ? "Để mình nghĩ chút…" : "Hmm, let me think…"
+        case .listening: return vi ? "Đang nghe nè…" : "I'm all ears…"
+        case .thinking: return vi ? "Đang nghĩ chút…" : "Hmm, let me think…"
         case .acting: return vi ? "Đang làm đây!" : "On it!"
         case .speaking: return vi ? "Đang nói…" : "Talking…"
         case .done: return vi ? "Xong rồi nè!" : "All done!"
         case .error: return vi ? "Ối, có gì đó trục trặc." : "Oops, that didn't work."
-        case .sleepy: return vi ? "Khuya rồi… nhưng mình vẫn ở đây." : "It's late… but I'm still here."
-        case .offline: return vi ? "Mình chưa kết nối được máy chủ." : "I can't reach my server yet."
+        case .sleepy: return vi ? "Khuya rồi… BroBuddy vẫn ở đây." : "It's late… but I'm still here."
+        case .offline: return vi ? "Chưa kết nối được máy chủ." : "I can't reach my server yet."
         case .approval: return vi ? "Cần bạn đồng ý trước đã!" : "I need your OK first!"
         }
     }
@@ -81,7 +81,7 @@ enum BuddyGreeting {
     }
 
     static func subtitle(vi: Bool) -> String {
-        vi ? "Hôm nay mình làm gì nào?" : "What are we doing today?"
+        vi ? "Hôm nay làm gì nào?" : "What are we doing today?"
     }
 }
 

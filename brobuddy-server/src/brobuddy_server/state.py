@@ -80,6 +80,9 @@ class ServerState:
             speech=self.speech,
             event_bus=self.event_bus,
         )
+        if sys.platform == "darwin":  # change-gated watcher for walkthroughs and "your click did nothing"
+            from brobuddy_core.screen_watch import ScreenWatcher, mac_grab
+            self.agent.screen_watcher = ScreenWatcher(mac_grab, bus=self.event_bus)
 
         # Communication handlers
         self.screen_broadcaster = ScreenBroadcaster(
@@ -117,6 +120,8 @@ class ServerState:
         self.briefings = BriefingService(self)
         from brobuddy_server.phase4 import Phase4Runtime
         self.phase4 = Phase4Runtime(self)
+        from brobuddy_server.reminders_service import ReminderService
+        self.reminders = ReminderService(self)
 
     async def start(self) -> None:
         """Start background services and screen broadcasting loop."""
@@ -150,6 +155,7 @@ class ServerState:
         except Exception as e:
             logger.warning(f"Discord bot failed to start: {e}")
         await self.briefings.start()
+        await self.reminders.start()
         logger.info("ServerState subsystems successfully started.")
 
     async def shutdown(self) -> None:
@@ -157,6 +163,7 @@ class ServerState:
         await asyncio.to_thread(self.tools.macro_service.shutdown)
         await self.phase4.stop()
         await self.briefings.stop()
+        await self.reminders.stop()
         try:
             if self.discord_bot is not None:
                 await self.discord_bot.stop()

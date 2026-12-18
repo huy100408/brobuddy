@@ -201,7 +201,8 @@ struct BuddySwitch: View {
     var body: some View {
         Button { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { isOn.toggle() } } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? Buddy.accent : Buddy.line)
+                // Off: a slate track (>= 3:1 against the card) so the state reads without the knob.
+                Capsule().fill(isOn ? Buddy.accent : Buddy.adaptive(0x838D9F, 0x6B7387))
                 Circle().fill(Color.white).padding(2.5).shadow(color: .black.opacity(0.18), radius: 1.5, y: 1)
             }
             .frame(width: 40, height: 24)

@@ -61,24 +61,73 @@ struct CompanionDisplay {
                width: rect.width, height: rect.height)
     }
 
-    /// Measured from the GLB (Companion3D `ready` message) at side 128; used until the page reports.
-    static let fallbackAnchors: [Int: CGPoint] = [-1: CGPoint(x: 0.239, y: 0.58), 1: CGPoint(x: 0.765, y: 0.58)]
+    /// Measured from the GLB in the point pose (Companion3D `ready` message) at side 128; used
+    /// until the page reports.
+    static let fallbackAnchors: [Int: CGPoint] = [-1: CGPoint(x: 0.184, y: 0.596), 1: CGPoint(x: 0.812, y: 0.596)]
+
+    /// Air between the hand's tip and the ink ring. The waiting "tap tap" pokes ~2.7 pt closer,
+    /// so the mitten nearly touches on each tap but never covers the ring.
+    static let clearance: CGFloat = 6
+
+    /// Shoulder to hand tip while pointing, window-normalised (measured from the GLB).
+    static let reach: CGFloat = 0.205
+
+    /// Screen direction (y down, unit) from his shoulder to the middle of `ring` for a landing:
+    /// level when he could stand beside it, tilted when a screen edge clamped the landing (e.g. a
+    /// menu bar item above him). The page turns this into the arm aim.
+    static func aim(frame: CGRect, side: Int, anchor: CGPoint, at ring: CGRect) -> CGVector {
+        let tip = tip(of: frame, anchor: anchor)
+        let dx = ring.midX - (tip.x - CGFloat(side) * reach * frame.width), dy = tip.y - ring.midY
+        let n = hypot(dx, dy)
+        return n > 0.001 ? CGVector(dx: dx / n, dy: dy / n) : CGVector(dx: CGFloat(side), dy: 0)
+    }
+
+    /// Steepest straight arm that still reads as a point (pose.js `ELEVATION` clamps at 42/-40°):
+    /// steeper and the raised arm reads as a wave, the lowered one as a dangling arm.
+    static let maxTilt: CGFloat = 38 * .pi / 180
+
+    /// A screen edge kept him from standing level with `ring` (menu bar item, Dock icon): slide
+    /// away sideways until his shoulder sees the ring at no more than `maxTilt`, so he points up
+    /// or down from below/above-side with a straight arm instead of reaching past his head.
+    static func tilted(_ frame: CGRect, side: Int, anchor: CGPoint, at ring: CGRect) -> CGRect {
+        let s = CGFloat(side), hand = tip(of: frame, anchor: anchor)
+        let shoulder = CGPoint(x: hand.x - s * reach * frame.width, y: hand.y)
+        let need = abs(ring.midY - shoulder.y) / tan(maxTilt), have = s * (ring.midX - shoulder.x)
+        guard have < need else { return frame }
+        return frame.offsetBy(dx: -s * (need - have), dy: 0)
+    }
+
+    /// The part of his square window the character's body fills (window-normalised, y up): what
+    /// would hide a neighbouring control. The rest is transparent and click-through.
+    static func body(of frame: CGRect) -> CGRect {
+        CGRect(x: frame.minX + frame.width * 0.22, y: frame.minY + frame.height * 0.06,
+               width: frame.width * 0.56, height: frame.height * 0.82)
+    }
 
     /// AppKit frame that puts the pointing hand's visible tip `gap` pt outside `ring`, level with
     /// its middle. `anchors[side]` is that tip in window-normalised coordinates (y down) when the
-    /// arm points toward `side` (-1 left, +1 right). Prefers standing left of the target (pointing
-    /// right); takes whichever side needs no clamping, else the one that misses least.
+    /// arm points toward `side` (-1 left, +1 right). `avoid` are other controls near the target
+    /// (AppKit, e.g. AX neighbours): the side whose body covers the least of them wins, then the
+    /// side that needs no clamping, then standing left of the target (pointing right).
     static func pointing(at ring: CGRect, anchors: [Int: CGPoint], in visible: CGRect,
-                         gap: CGFloat = 4) -> (frame: CGRect, side: Int, tip: CGPoint) {
-        var best: (frame: CGRect, side: Int, tip: CGPoint, miss: CGFloat)?
+                         gap: CGFloat = clearance, avoid: [CGRect] = []) -> (frame: CGRect, side: Int, tip: CGPoint) {
+        var best: (frame: CGRect, side: Int, tip: CGPoint, cost: CGFloat)?
         for side in [1, -1] {
             let a = anchors[side] ?? fallbackAnchors[side]!
             let tip = CGPoint(x: side == 1 ? ring.minX - gap : ring.maxX + gap, y: ring.midY)
             let ideal = CGRect(x: tip.x - a.x * Self.side, y: tip.y - (1 - a.y) * Self.side, width: Self.side, height: Self.side)
-            let placed = fit(ideal, in: visible)
-            let miss = hypot(placed.minX - ideal.minX, placed.minY - ideal.minY)
-            if best == nil || miss < best!.miss - 0.01 { best = (placed, side, tip, miss) }
-            if miss < 0.01 { break }
+            // Height first (screen edges), then the sideways slide that steep targets need.
+            let want = tilted(ideal.offsetBy(dx: 0, dy: fit(ideal, in: visible).minY - ideal.minY), side: side, anchor: a, at: ring)
+            let placed = fit(want, in: visible)
+            let miss = hypot(placed.minX - want.minX, placed.minY - ideal.minY)
+            let body = body(of: placed)
+            let covered = avoid.reduce(CGFloat(0)) { sum, r in
+                let i = body.intersection(r)
+                return sum + (i.isNull ? 0 : i.width * i.height)
+            }
+            // A covered neighbour costs more than a short clamp; a big clamp (no room) costs most.
+            let cost = covered + miss * 40
+            if best == nil || cost < best!.cost - 0.01 { best = (placed, side, tip, cost) }
         }
         return (best!.frame, best!.side, best!.tip)
     }

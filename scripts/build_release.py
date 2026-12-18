@@ -12,7 +12,9 @@ Before running: build the Mac HUD (swift build -c release --product BroBuddyApp,
 brobuddy-ios/bin/mac, then strip -x and install_name_tool -add_rpath @executable_path/../Frameworks).
 
 Writes into <site-dir>:
-  releases/brobuddy-<version>.tar.gz  package, unpacks to Jarvis/ (see PACKAGE_ROOT)
+  releases/brobuddy-<version>.tar.gz  package, unpacks to Jarvis/ (see PACKAGE_ROOT); with
+                                      BROBUDDY_DEVELOPER_ID it carries a signed, notarized
+                                      brobuddy-ios/bin/mac/BroBuddy.app the installer keeps as is
   manifests/<version>.json            sha256 of every packaged file (integrity check) + commit
   latest.json (+ .sig)                {version, file, sha256, commit}
   requirements.lock (in each package) hash-locked runtime dependencies (pip --require-hashes)
@@ -280,13 +282,22 @@ def _is_macho(head: bytes) -> bool:
     return head[:4] in _FAT and len(head) >= 8 and 0 < int.from_bytes(head[4:8], "big") < 20
 
 
-def _codesign(paths: list[Path]) -> None:
+def _codesign(paths: list[Path], attempts: int = 4) -> None:
     identity = env("DEVELOPER_ID") or ""
     args = ["codesign", "--force", "--timestamp", "--options", "runtime", "--sign", identity]
     if env("SIGNING_KEYCHAIN"):
         args += ["--keychain", env("SIGNING_KEYCHAIN") or ""]
     for i in range(0, len(paths), 40):
-        subprocess.run(args + [str(p) for p in paths[i:i + 40]], check=True, capture_output=True, text=True)
+        batch = args + [str(p) for p in paths[i:i + 40]]
+        for attempt in range(1, attempts + 1):
+            result = subprocess.run(batch, capture_output=True, text=True)
+            if result.returncode == 0:
+                break
+            # Apple's timestamp server fails now and then; a retry after a pause fixes it.
+            print(f"codesign failed (attempt {attempt}/{attempts}): {result.stderr.strip()[-400:]}", file=sys.stderr)
+            if attempt == attempts:
+                raise subprocess.CalledProcessError(result.returncode, batch, result.stdout, result.stderr)
+            time.sleep(5 * attempt)
 
 
 def _resign_wheel(whl: Path) -> int:
@@ -339,6 +350,8 @@ def sign_payload(pkg: Path) -> int:
     for f in pkg.rglob("*"):
         if not f.is_file() or f.is_symlink() or f.suffix == ".whl":
             continue
+        if any(p.suffix == ".app" for p in f.parents):
+            continue  # BroBuddy.app is already signed whole (build_signed_app); re-signing breaks its seal
         with open(f, "rb") as fh:
             if not _is_macho(fh.read(8)):
                 continue
@@ -353,6 +366,81 @@ def sign_payload(pkg: Path) -> int:
     for whl in sorted((pkg / "wheels").glob("*.whl")):
         count += _resign_wheel(whl)
     return count
+
+
+# ---- Developer ID-signed Mac app --------------------------------------------------------------
+MAC_INFO_PLIST = REPO / "scripts/mac/Info.plist"          # also read by install_app in scripts/brobuddy
+MAC_ENTITLEMENTS = REPO / "scripts/mac/BroBuddy.entitlements"
+WHISPER = REPO / "brobuddy-ios/Vendor/whisper.xcframework/macos-arm64_x86_64/whisper.framework"
+SPM_BUNDLE = REPO / "brobuddy-ios/.build/out/Products/Release/BroBuddyApp_BroBuddyApp.bundle"
+
+
+def _dmg_sign_args() -> list[str]:
+    """tools/build_dmg.py sign_args(), loaded lazily (that module imports Pillow)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_dmg", REPO / "tools/build_dmg.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.sign_args()
+
+
+def _run(args: list[str]) -> subprocess.CompletedProcess:
+    run = subprocess.run(args, capture_output=True, text=True)
+    if run.returncode:
+        sys.exit(f"{Path(args[0]).name} {args[1]} failed:\n{run.stdout[-1500:]}\n{run.stderr[-1500:]}")
+    return run
+
+
+def notarize_app(app: Path) -> bool:
+    """Notarize and staple the app (offline Gatekeeper). False when no notary key is set."""
+    key = env("NOTARY_KEY") or ""
+    if not key:
+        print("BroBuddy.app signed but NOT notarized: set BROBUDDY_NOTARY_KEY/_KEY_ID/_ISSUER", file=sys.stderr)
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        zipped = Path(tmp) / "BroBuddy.zip"
+        _run(["ditto", "-c", "-k", "--keepParent", str(app), str(zipped)])
+        result = subprocess.run(["xcrun", "notarytool", "submit", str(zipped), "--wait", "--output-format", "json",
+                                 "--key", key, "--key-id", env("NOTARY_KEY_ID") or "",
+                                 "--issuer", env("NOTARY_ISSUER") or ""], capture_output=True, text=True)
+    status = json.loads(result.stdout or "{}").get("status")
+    if status != "Accepted":
+        sys.exit(f"BroBuddy.app notarization failed ({status}): {result.stdout[-800:]} {result.stderr[-400:]}")
+    _run(["xcrun", "stapler", "staple", str(app)])
+    return True
+
+
+def build_signed_app(dest: Path, mac_bin: Path, notarize: bool = True) -> Path | None:
+    """Assemble BroBuddy.app exactly like install_app() in scripts/brobuddy and Developer ID-sign it.
+
+    Returns None without BROBUDDY_DEVELOPER_ID (forks, dev builds: the installer then assembles
+    and ad-hoc signs on the user's Mac). Signs inside-out, never --deep: whisper.framework first,
+    then the app with scripts/mac/BroBuddy.entitlements under the hardened runtime.
+    """
+    if not env("DEVELOPER_ID"):
+        return None
+    app = dest / "BroBuddy.app"
+    shutil.rmtree(app, ignore_errors=True)
+    contents = app / "Contents"
+    (contents / "MacOS").mkdir(parents=True)
+    (contents / "Resources").mkdir()
+    shutil.copy2(mac_bin, contents / "MacOS/BroBuddyApp")
+    (contents / "MacOS/BroBuddyApp").chmod(0o755)
+    shutil.copytree(WHISPER, contents / "Frameworks/whisper.framework", symlinks=True)
+    shutil.copy2(REPO / "brobuddy-ios/Assets/Icons/BroBuddy.icns", contents / "Resources/BroBuddy.icns")
+    shutil.copytree(REPO / "brobuddy-ios/BroBuddyApp/Resources", contents / "Resources", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(".DS_Store"))
+    if SPM_BUNDLE.is_dir():
+        shutil.copytree(SPM_BUNDLE, contents / "Resources" / SPM_BUNDLE.name, ignore=shutil.ignore_patterns(".DS_Store"))
+    shutil.copy2(MAC_INFO_PLIST, contents / "Info.plist")
+    (contents / "PkgInfo").write_text("APPL????")
+    sign = ["codesign", "--force", *_dmg_sign_args()]
+    _run(sign + [str(contents / "Frameworks/whisper.framework")])
+    _run(sign + ["--entitlements", str(MAC_ENTITLEMENTS), str(app)])
+    _run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
+    if notarize and notarize_app(app):
+        _run(["spctl", "-a", "-vv", "-t", "exec", str(app)])
+    return app
 
 
 def build_mac_dmg(site: Path, version: str, archive: Path, commit: str) -> str:
@@ -432,7 +520,7 @@ def main() -> None:
     version = time.strftime("%Y.%m.%d.%H%M", time.gmtime()) + "-" + sha
 
     mac_bin = REPO / "brobuddy-ios/bin/mac/BroBuddyApp"
-    bundle = REPO / "brobuddy-ios/.build/out/Products/Release/BroBuddyApp_BroBuddyApp.bundle"
+    bundle = SPM_BUNDLE
     if not mac_bin.exists():
         sys.exit(f"Missing build output: {mac_bin.relative_to(REPO)}")
     # Refuse to ship a Mac binary older than its sources: this script packages the
@@ -454,7 +542,7 @@ def main() -> None:
                  "  strip -x brobuddy-ios/bin/mac/BroBuddyApp")
     # The HUD links whisper.framework (offline push-to-talk). The installer copies it to
     # BroBuddy.app/Contents/Frameworks, which the binary must list as an rpath, or it will not launch.
-    whisper = REPO / "brobuddy-ios/Vendor/whisper.xcframework/macos-arm64_x86_64/whisper.framework"
+    whisper = WHISPER
     if not whisper.is_dir():
         sys.exit("Missing whisper.framework. Run: bash brobuddy-ios/scripts/fetch_whisper.sh")
     load_cmds = subprocess.run(["otool", "-l", str(mac_bin)], capture_output=True, text=True, check=True).stdout
@@ -468,7 +556,7 @@ def main() -> None:
         # scripts/jarvis is the compatibility shim the old `jarvis update` runs (see PACKAGE_ROOT).
         for rel in ("brobuddy-core/src", "brobuddy-core/vieneu-requirements.txt",
                     "brobuddy-server/src", "brobuddy-server/scripts",
-                    "scripts/brobuddy", "scripts/jarvis", "uninstall.sh",
+                    "scripts/brobuddy", "scripts/jarvis", "scripts/mac/Info.plist", "uninstall.sh",
                     "LICENSE", "THIRD_PARTY_NOTICES.md", "licenses",
                     "brobuddy-ios/bin/mac/BroBuddyApp", "brobuddy-ios/Assets/Icons/BroBuddy.icns",
                     "brobuddy-ios/BroBuddyApp/Resources"):
@@ -476,6 +564,10 @@ def main() -> None:
         if bundle.is_dir():
             shutil.copytree(bundle, out / "brobuddy-ios/bundles" / bundle.name)
         shutil.copytree(whisper, out / "brobuddy-ios/bin/mac/whisper.framework", symlinks=True)
+        # The raw binary above stays byte-equal to the committed one (ad-hoc fallback path);
+        # the signed app is an extra artefact install_app() prefers when its signature checks out.
+        if build_signed_app(out / "brobuddy-ios/bin/mac", mac_bin):
+            print("Developer ID signed BroBuddy.app")
         compile_without_source(out / "brobuddy-core/src")
         compile_without_source(out / "brobuddy-server/src")
         (out / "requirements.txt").write_text("\n".join(requirements()) + "\n")

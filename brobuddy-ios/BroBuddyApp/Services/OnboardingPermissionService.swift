@@ -22,22 +22,58 @@ final class OnboardingPermissionService: ObservableObject {
     /// The iPhone asks only for what it uses: voice input and approval alerts. Calendar, Reminders,
     /// Accessibility and Screen Recording belong to the Mac app (the phone has no calendar feature,
     /// and App Store 5.1.1 asks apps not to request access they do not need).
-    static let permissions: [(id: String, title: String, reason: String)] = {
+    /// English list for the (frozen) iPhone onboarding, wording unchanged; the Mac uses `list(vi:)`.
+    static var permissions: [(id: String, title: String, reason: String)] { list(vi: false) }
+
+    /// Names match what System Settings shows in that language; reasons are plain words.
+    static func list(vi: Bool) -> [(id: String, title: String, reason: String)] {
+        let t = { (en: String, vn: String) in vi ? vn : en }
         var list: [(id: String, title: String, reason: String)] = [
-            ("microphone", "Microphone", "Hear your spoken commands."),
-            ("speech", "Speech Recognition", "Turn your speech into commands.")
+            ("microphone", t("Microphone", "Micrô"), t("Hear your spoken commands.", "Nghe lệnh bạn nói.")),
+            ("speech", t("Speech Recognition", "Nhận dạng giọng nói"), t("Turn your speech into commands.", "Đổi lời bạn nói thành lệnh."))
         ]
         #if os(macOS)
-        list.append(("accessibility", "Accessibility", "Let the computer server click and type for you."))
-        list.append(("screen", "Screen Recording", "Let the computer server see your screen."))
+        list.append(("accessibility", t("Accessibility", "Trợ năng"),
+                     t("Lets BroBuddy click and type for you when you say yes.", "Cho BroBuddy bấm và gõ giúp bạn, khi bạn đồng ý.")))
+        list.append(("screen", t("Screen Recording", "Ghi màn hình"),
+                     t("Lets BroBuddy see your screen so it can point at the right button.",
+                       "Cho BroBuddy nhìn màn hình để chỉ đúng nút cần bấm.")))
         #endif
-        list.append(("notifications", "Notifications", "Deliver approvals and important alerts."))
+        list.append(("notifications", t("Notifications", "Thông báo"),
+                     t("Deliver approvals and important alerts.", "Hỏi bạn trước việc nhạy cảm và báo tin quan trọng.")))
         #if os(macOS)
-        list.append(("calendar", "Calendar", "Read your calendar for briefings."))
-        list.append(("reminders", "Reminders", "Read and manage your reminders."))
+        list.append(("calendar", t("Calendar", "Lịch"), t("Read your calendar to tell you what's coming up.", "Đọc lịch để báo bạn sắp có gì.")))
+        list.append(("reminders", t("Reminders", "Lời nhắc"), t("Read and add your reminders.", "Đọc và thêm lời nhắc của bạn.")))
         #endif
         return list
-    }()
+    }
+
+    /// What a raw status word (kept in English: `SetupProgress.granted` parses it) means for the UI.
+    enum Access { case granted, off, notAsked, checking }
+
+    static func access(_ raw: String?) -> Access {
+        switch raw {
+        case "Granted"?: return .granted
+        case "Not granted"?: return .off
+        case "Not requested"?: return .notAsked
+        default: return .checking // nil, "Server unavailable"
+        }
+    }
+
+    /// The status the user reads, in the app language.
+    static func statusText(_ raw: String?, vi: Bool) -> String {
+        switch access(raw) {
+        case .granted: return vi ? "Đã cho phép" : "Allowed"
+        case .off: return vi ? "Đang tắt" : "Turned off"
+        case .notAsked: return vi ? "Chưa bật" : "Not on yet"
+        case .checking: return raw == "Server unavailable" ? (vi ? "Đang khởi động…" : "Starting up…") : (vi ? "Đang kiểm tra…" : "Checking…")
+        }
+    }
+
+    #if DEBUG
+    /// Snapshots: fixed statuses, no system calls.
+    func seed(_ statuses: [String: String]) { self.statuses = statuses }
+    #endif
 
     func refresh(settings: ServerConnectionSettings) async {
         statuses["microphone"] = label(AVCaptureDevice.authorizationStatus(for: .audio))

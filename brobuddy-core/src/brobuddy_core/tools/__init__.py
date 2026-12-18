@@ -22,15 +22,12 @@ from brobuddy_core.tools.browser import (
     web_search,
 )
 from brobuddy_core.tools.executors import (
-    complete_reminder,
     get_date_time,
     get_system_status,
-    list_reminders,
     move_file_to_trash,
     offline_answer,
     read_background_task,
     run_background_task,
-    set_reminder,
 )
 from brobuddy_core.tools.filesystem import (
     delete_file,
@@ -468,40 +465,11 @@ def create_default_registry(gatekeeper=None, macro_allowed=lambda: True) -> Tool
         },
     )(run_applescript)
 
-    # Reminders (persisted locally, survives restarts)
-    registry.register(
-        name="set_reminder",
-        description="Save a reminder with a message and target time. Persisted locally.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "text": {"type": "string", "description": "Reminder message"},
-                "remind_at": {"type": "string", "description": "Target time, e.g. '2026-11-07 09:00' or 'in 30 minutes'"},
-            },
-            "required": ["text"],
-        },
-    )(set_reminder)
-
-    registry.register(
-        name="list_reminders",
-        description="List saved reminders.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "include_done": {"type": "boolean", "default": False},
-            },
-        },
-    )(list_reminders)
-
-    registry.register(
-        name="complete_reminder",
-        description="Mark a reminder done by id.",
-        parameters={
-            "type": "object",
-            "properties": {"reminder_id": {"type": "string"}},
-            "required": ["reminder_id"],
-        },
-    )(complete_reminder)
+    # Reminders (persisted locally, fired by the server's scheduler)
+    from brobuddy_core.tools.reminder_tools import register_reminder_tools
+    register_reminder_tools(registry)
+    from brobuddy_core.tools.document_tools import register_document_tools
+    register_document_tools(registry)
 
     # Date/time + system status (read-only, offline-capable)
     registry.register(

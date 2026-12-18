@@ -32,6 +32,9 @@ public struct SettingsView: View {
         case intelligence = "Intelligence"
         case voice = "Voice"
         case connection = "Connection"
+        #if os(macOS)
+        case privacy = "Privacy"
+        #endif
 
         var id: String { rawValue }
 
@@ -41,6 +44,9 @@ public struct SettingsView: View {
             case .intelligence: return "sparkles"
             case .voice: return "waveform"
             case .connection: return "network"
+            #if os(macOS)
+            case .privacy: return "lock.shield"
+            #endif
             }
         }
     }
@@ -53,6 +59,7 @@ public struct SettingsView: View {
     @State var selectedCategory: Category = .general
     #endif
     @State var showSetup = false
+    @State var showDemo = false
     @StateObject var localIntegrations = OnboardingIntegrationsModel()
     #if os(macOS)
     @EnvironmentObject var appUpdates: AppUpdateService
@@ -94,7 +101,11 @@ public struct SettingsView: View {
     @State var voiceSettingsLoaded: Bool = false
     @State var isTestingVoice: Bool = false
     @State var phoneEngine: String = PhoneVoiceService.engine
+    #if os(iOS)
     @State var phoneKeySaved: Bool = PhoneVoiceService.hasKey
+    #else
+    @State var phoneKeySaved: Bool = false  // phone-only Fish key; no Keychain read on the Mac
+    #endif
 
     @State var isFetchingSettings: Bool = false
     @State var isSavingSettings: Bool = false
@@ -229,6 +240,10 @@ public struct SettingsView: View {
                     #endif
                 case .voice:
                     Section("Speech & Audio Synthesis") { ttsVoiceCard }
+                #if os(macOS)
+                case .privacy:
+                    EmptyView() // The desktop page draws this tab itself (BuddySettingsMac).
+                #endif
                 case .connection:
                     #if os(iOS)
                     Section("This phone and your computer") { phoneComputerCard }
@@ -279,6 +294,11 @@ extension SettingsView {
                 OnboardingView(settings: settings, language: language) { showSetup = false }
             }
         }
+        #if os(macOS)
+        .sheet(isPresented: $showDemo) {
+            BuddyDemoView(vi: language.isVietnamese) { showDemo = false }.frame(width: 980, height: 620)
+        }
+        #endif
         .alert("Mac Administrator Password & Sudo Consent", isPresented: $showAdminConsentAlert) {
             Button("I Understand & Consent", role: .none) {
                 confirmAndSaveAdminPassword()

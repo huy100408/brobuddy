@@ -123,7 +123,8 @@ struct FeatureField: View {
             Image(systemName: icon).foregroundStyle(Buddy.accentInk).accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 if text.isEmpty {
-                    Text(hint).foregroundStyle(Buddy.inkSoft).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                    // Placeholder reads lighter than typed text (still >= 4.5:1).
+                    Text(hint).foregroundStyle(Buddy.inkFaint.opacity(0.85)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
                 }
                 if still { Text(verbatim: text) }
                 else {

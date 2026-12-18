@@ -67,6 +67,8 @@ final class DesktopVoiceBridge: ObservableObject {
     @Published private(set) var toolStep: HUDFeedItem?
     /// "Stopped. Nothing else will happen." is on show.
     @Published private(set) var stopped = false
+    /// The server paused the task because the user took the mouse or keyboard.
+    @Published private(set) var paused: PauseKind?
     private var stoppedTask: Task<Void, Never>?
     /// Bumped by stop everything: queued talk steps from before it never start or send.
     private var talkGeneration = 0
@@ -140,8 +142,10 @@ final class DesktopVoiceBridge: ObservableObject {
     #if DEBUG
     /// Snapshot harness only: pose the bridge without live services.
     func snapshotState(_ status: Status, caption: String = "", lastReply: String = "", items: [HUDFeedItem] = [],
-                       stopped: Bool = false, looking: Bool = false) {
+                       stopped: Bool = false, looking: Bool = false, paused: PauseKind? = nil) {
         self.stopped = stopped
+        self.paused = paused
+        GuideSession.shared.snapshot(paused: paused)
         ScreenLookIndicator.shared.snapshot(looking)
         self.status = status
         self.caption = caption
@@ -217,6 +221,15 @@ final class DesktopVoiceBridge: ObservableObject {
     }
 
     func showIsland() { island.show() }
+
+    func setPaused(_ kind: PauseKind?) {
+        guard kind != paused else { return }
+        paused = kind
+        if let kind {
+            island.show()
+            buddyAnnounce(IslandMood.pausedText(kind, vi: agent?.appLanguage == "vi"))
+        }
+    }
 
     /// Barge-in from the orb: stop audio and ask the server to drop the rest of the reply.
     func stopSpeaking() {

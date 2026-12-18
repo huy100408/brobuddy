@@ -281,7 +281,8 @@ struct BuddySidebar: View {
                     // so the sidebar only ever has one highlighted row.
                     Circle().fill(current ? Buddy.accent : Buddy.inkFaint.opacity(0.45)).frame(width: 6, height: 6)
                         .frame(width: 28)
-                    Text(thread.title.isEmpty ? (vi ? "Cuộc trò chuyện mới" : "New conversation") : thread.title)
+                    let title = ChatAttachmentText.title(thread.messages.first { $0.role == "user" }?.text ?? thread.title)
+                    Text(verbatim: title.isEmpty ? (vi ? "Cuộc trò chuyện mới" : "New conversation") : title)
                         .font(Buddy.text(12.5, current ? .semibold : .regular))
                         .foregroundStyle(current ? Buddy.ink : Buddy.inkSoft)
                         .lineLimit(1)
@@ -298,8 +299,8 @@ struct BuddySidebar: View {
                         .frame(width: 20, height: 20).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(vi ? "Xoá cuộc trò chuyện" : "Delete conversation")
-                .accessibilityLabel(vi ? "Xoá cuộc trò chuyện" : "Delete conversation")
+                .help(vi ? "Xóa cuộc trò chuyện" : "Delete conversation")
+                .accessibilityLabel(vi ? "Xóa cuộc trò chuyện" : "Delete conversation")
             }
         }
         .padding(.leading, 6).padding(.trailing, 8)
@@ -309,7 +310,7 @@ struct BuddySidebar: View {
         .onHover { hoveredThread = $0 ? thread.id : (hoveredThread == thread.id ? nil : hoveredThread) }
         .contextMenu {
             Button(role: .destructive) { shell.deleteThread(thread.id) } label: {
-                Label(vi ? "Xoá cuộc trò chuyện" : "Delete chat", systemImage: "trash")
+                Label(vi ? "Xóa cuộc trò chuyện" : "Delete chat", systemImage: "trash")
             }
         }
     }

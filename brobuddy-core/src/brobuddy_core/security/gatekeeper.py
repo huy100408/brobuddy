@@ -7,12 +7,16 @@ from __future__ import annotations
 import asyncio
 import time
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
+from brobuddy_core.guide import modes as _modes
 from brobuddy_core.events import (EventBus, SecurityApprovalRequiredEvent, SecurityApprovalResolvedEvent,
                                   SecurityShieldEvent)
+from brobuddy_core.pause import PauseController
+from brobuddy_core.preview import PreviewController, is_acting
 from brobuddy_core.screen import ScreenFrame, ScreenVisionPipeline
 from brobuddy_core.security import shield
 from brobuddy_core.security.approvals import ApprovalDecisionType, ApprovalManager
 from brobuddy_core.security.audit import AuditLogger
+from brobuddy_core.security import keys as _keys
 from brobuddy_core.security.frontmost import frontmost_bundle_id
 from brobuddy_core.security.policy import (CLICK_GATE_ARG, CLICK_TOOLS, KEYSTROKE_TOOLS, TEXT_TYPING_TOOLS,
                                            ActionSeverity, PolicyEvaluation, SecurityPolicy)
@@ -54,6 +58,14 @@ class SecurityGatekeeper:
         # async () -> whether the focused field is private. Missing = unresolved (clicks ask).
         self.click_resolver: Optional[Callable[[str, Dict[str, Any]], Awaitable[Dict[str, Any]]]] = None
         self.focus_probe: Optional[Callable[[], Awaitable[Dict[str, Any]]]] = None
+        # Preview mode hook (owned by the preview module): async (tool, args) -> True when the user okayed
+        # the shown step. It can only add a step before normal policy; without it preview refuses acting tools.
+        self.preview_handler: Optional[Callable[[str, Dict[str, Any]], Awaitable[bool]]] = None
+        # "Show me first" (preview.py) and pause-on-user-input (pause.py). Preview mode itself is the
+        # run mode (guide/modes.py); the hold happens below, after policy, only where nothing would ask.
+        self.preview = PreviewController(event_bus)
+        self.pause = PauseController(event_bus)
+        self.preview_handler = self._preview_mode_ok
 
     def set_turbo_mode(self, enabled: bool) -> None:
         self.turbo_mode = bool(enabled)
@@ -76,9 +88,19 @@ class SecurityGatekeeper:
         tool_args = dict(tool_args or {})
         tool_args.pop(FRONTMOST_ARG, None)  # only the gatekeeper may set it
         tool_args.pop(CLICK_GATE_ARG, None)
+        refused = await self._mode_refusal(tool_name, tool_args)
+        if refused:
+            self.audit.log(event_type="action_refused", tool_name=tool_name, details={"reason": refused},
+                           severity="SAFE", decision="REFUSE_MODE", duration_ms=(time.time() - start_time) * 1000)
+            return False, refused, tool_args
+        acting = is_acting(tool_name)
+        if acting:
+            await self.pause.checkpoint()  # the user took over: wait (paused event) until they are quiet
         context: Dict[str, Any] = {}
         if tool_name in KEYSTROKE_TOOLS:
             context["frontmost"] = await asyncio.to_thread(frontmost_bundle_id)
+            if tool_name in ("press_key", "hotkey", "key_chord") and self._is_plain_return(tool_args):
+                context["focused_field"] = await self._focus_info()
             if tool_name in TEXT_TYPING_TOOLS:
                 context["focused_sensitive"] = await self._focused_field_is_sensitive()
         if tool_name in CLICK_TOOLS and not (tool_name == "click_element" and tool_args.get("macro_action")):
@@ -100,6 +122,8 @@ class SecurityGatekeeper:
 
         # 1. Safe Actions Auto-Pass
         if evaluation.severity == ActionSeverity.SAFE and not evaluation.requires_human:
+            if acting and await self._preview_gate(tool_name, tool_args, evaluation) == "cancel":
+                return self._preview_cancelled(tool_name, tool_args, evaluation, start_time)
             self.audit.log(
                 event_type="action_auto_approved",
                 tool_name=tool_name,
@@ -111,7 +135,16 @@ class SecurityGatekeeper:
             return True, None, self._approved(run, tool_name, evaluation, tool_args)
 
         # CRITICAL and requires_human actions always need a person, including in autonomous mode.
-        if self.auto_approve and not must_ask:
+        gate = "go"
+        auto_runs = not must_ask and (self.auto_approve or (
+            self.turbo_mode and evaluation.severity == ActionSeverity.DANGEROUS
+            and not evaluation.is_sensitive and not evaluation.requires_masked_input))
+        if auto_runs and acting:
+            gate = await self._preview_gate(tool_name, tool_args, evaluation)
+            if gate == "cancel":
+                return self._preview_cancelled(tool_name, tool_args, evaluation, start_time)
+        # gate == "ask": the preview got no answer, so nothing auto-runs; the normal approval card follows.
+        if self.auto_approve and not must_ask and gate == "go":
             self.audit.log(
                 event_type="action_auto_approved",
                 tool_name=tool_name,
@@ -128,6 +161,7 @@ class SecurityGatekeeper:
         # mandatory human pause below regardless of turbo_mode.
         if (
             self.turbo_mode
+            and gate == "go"
             and not must_ask
             and evaluation.severity == ActionSeverity.DANGEROUS
             and not evaluation.is_sensitive
@@ -253,6 +287,21 @@ class SecurityGatekeeper:
                                          evaluation.severity.value)
             return False, reason, tool_args
 
+    async def _mode_refusal(self, tool_name: str, args: Dict[str, Any]) -> Optional[str]:
+        """Guide/preview allowlist: a refusal text, or None to continue with normal policy. Never prompts."""
+        mode = _modes.current_mode()
+        if _modes.allowed(mode, tool_name):
+            return None
+        if mode == _modes.PREVIEW and self.preview_handler is not None:
+            try:
+                if await self.preview_handler(tool_name, dict(args)):
+                    return None  # okayed preview: normal policy and approvals still apply
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass  # fail closed
+        return _modes.refusal(mode)
+
     async def _resolve_click(self, tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         """What is really on screen under this click, time-bounded. Any failure is "unresolved"."""
         unresolved: Dict[str, Any] = {"status": "error", "resolved": False}
@@ -266,16 +315,55 @@ class SecurityGatekeeper:
             return unresolved
         return target if isinstance(target, dict) else unresolved
 
-    async def _focused_field_is_sensitive(self) -> bool:
+    async def _focus_info(self) -> Dict[str, Any]:
+        """The focused field's role and labels (never its value); {} when unknown. Time-bounded."""
         if self.focus_probe is None:
-            return False
+            return {}
         try:
             result = await asyncio.wait_for(self.focus_probe(), FOCUS_PROBE_TIMEOUT)
         except asyncio.CancelledError:
             raise
         except Exception:
-            return False
-        return bool(isinstance(result, dict) and result.get("sensitive"))
+            return {}
+        return result if isinstance(result, dict) else {}
+
+    async def _focused_field_is_sensitive(self) -> bool:
+        return bool((await self._focus_info()).get("sensitive"))
+
+    @staticmethod
+    def _is_plain_return(args: Dict[str, Any]) -> bool:
+        mods, key = _keys.parse_chord(args)
+        return _keys.is_return(key) and not mods
+
+    # ------------------------------------------------------------------ preview ("show me first")
+
+    async def _preview_mode_ok(self, tool_name: str, args: Dict[str, Any]) -> bool:
+        """Preview mode lets acting tools reach normal policy; the hold itself happens in _preview_gate."""
+        return True
+
+    async def _preview_gate(self, tool_name: str, args: Dict[str, Any], evaluation: PolicyEvaluation) -> str:
+        """Show an acting step that would run without a prompt. "go", "cancel", or "ask" (no answer on
+        something that is not SAFE: it must go through the approval card instead of auto-running)."""
+        preview_mode = _modes.current_mode() == _modes.PREVIEW
+        try:
+            outcome = await self.preview.preview(tool_name, args, hold=preview_mode,
+                                                 app=_frontmost_name(evaluation.frontmost))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            outcome = "timeout" if preview_mode else "skipped"
+        if outcome == "cancel":
+            return "cancel"
+        if outcome == "timeout" and evaluation.severity != ActionSeverity.SAFE:
+            return "ask"
+        return "go"
+
+    def _preview_cancelled(self, tool_name: str, args: Dict[str, Any], evaluation: PolicyEvaluation,
+                           start_time: float) -> Tuple[bool, Optional[str], Dict[str, Any]]:
+        self.audit.log(event_type="action_cancelled_in_preview", tool_name=tool_name, details={"reason": "user cancelled"},
+                       severity=evaluation.severity.value, decision="CANCEL",
+                       duration_ms=(time.time() - start_time) * 1000)
+        return False, "The user cancelled this action when it was shown first. Do not retry it; ask what they want instead.", args
 
     def _approved(self, run: Optional[shield.RunSecurityContext], tool_name: str,
                   evaluation: PolicyEvaluation, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -299,3 +387,11 @@ class SecurityGatekeeper:
         event = SecurityShieldEvent(tool=tool_name, reason=reason, blocked_injections=total)
         event.run_id = run_id
         await self.event_bus.publish(event)
+
+
+def _frontmost_name(bundle: Optional[str]) -> str:
+    if not bundle:
+        return ""
+    from brobuddy_core.security.frontmost import app_name
+    name = app_name(bundle)
+    return "" if name == "an unknown app" else name

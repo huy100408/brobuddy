@@ -20,6 +20,9 @@ public struct MainTabView: View {
 
     @State private var settings: ServerConnectionSettings
     @State private var showPairing = false
+    #if os(macOS)
+    @State private var helpSheet: HelpSheet?
+    #endif
     @State private var showHonorificOnboarding = OnboardingState.needsSetup()
     @State private var showStartup = Self.startsWithIntro
 
@@ -252,6 +255,14 @@ public struct MainTabView: View {
                 reconnectAllChannels()
             }
         }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: .brobuddyHelpSheet)) { note in
+            helpSheet = (note.object as? String).flatMap(HelpSheet.init(rawValue:))
+        }
+        .sheet(item: $helpSheet) { sheet in
+            HelpSheetView(sheet: sheet, settings: settings, vi: languageManager.isVietnamese) { helpSheet = nil }
+        }
+        #endif
         .sheet(isPresented: $showPairing) {
             #if os(macOS)
             // macOS IS the host: pairing lives in Settings → Phone Pairing (QR + code).

@@ -38,6 +38,8 @@ def _package(root: Path, version: str, lock: str = "") -> Path:
         (pkg / rel).mkdir(parents=True)
     shutil.copy2(REPO / "scripts/brobuddy", pkg / "scripts/brobuddy")
     shutil.copy2(REPO / "scripts/jarvis", pkg / "scripts/jarvis")
+    (pkg / "scripts/mac").mkdir()
+    shutil.copy2(REPO / "scripts/mac/Info.plist", pkg / "scripts/mac/Info.plist")
     shutil.copy2(REPO / "brobuddy-server/scripts/install_launch_agent.sh", pkg / "brobuddy-server/scripts")
     for mod in ("brobuddy-core/src/brobuddy_core", "brobuddy-server/src/brobuddy_server"):
         (pkg / mod).mkdir(parents=True)
@@ -110,3 +112,57 @@ def test_missing_lock_warns_but_installs(box):
     done = _run(env, "install-package", str(pkg))
     assert done.returncode == 0, done.stdout + done.stderr
     assert "no requirements.lock" in done.stderr
+
+
+# codesign shim: logs every call; reports a valid Developer ID signature only when FAKE_SIGNED=1.
+CODESIGN_SHIM = """#!/bin/bash
+echo "$*" >> "$CODESIGN_LOG"
+[ "${FAKE_SIGNED:-}" = 1 ] || exit 1
+if [ "$1" = -dv ]; then
+  printf 'Identifier=com.jarvis.autonomous.mac\\nAuthority=Developer ID Application: Test (ABCDE12345)\\nTeamIdentifier=ABCDE12345\\n' >&2
+fi
+exit 0
+"""
+
+
+def _shims(root, env):
+    stubs = Path(env["PATH"].split(":")[0])
+    (stubs / "codesign").write_text(CODESIGN_SHIM)
+    (stubs / "ditto").write_text('#!/bin/sh\ncp -R "$1" "$2"\n')
+    for name in ("codesign", "ditto"):
+        (stubs / name).chmod(0o755)
+    env["CODESIGN_LOG"] = str(root / "codesign.log")
+
+
+def _with_prebuilt(root, version):
+    pkg = _package(root, version)
+    app = pkg / "brobuddy-ios/bin/mac/BroBuddy.app/Contents"
+    (app / "MacOS").mkdir(parents=True)
+    (app / "MacOS/BroBuddyApp").write_text("signed build\n")
+    (app / "_CodeSignature").mkdir()
+    return pkg
+
+
+@pytest.mark.parametrize("signed", [True, False])
+def test_install_app_prefers_valid_signed_app(box, signed):
+    root, _, env = box
+    _shims(root, env)
+    if signed:
+        env["FAKE_SIGNED"] = "1"
+    apps = Path(env["BROBUDDY_APPS_DIR"])
+    stale = apps / "BroBuddy.app/Contents/MacOS"  # an earlier ad-hoc install is replaced whole
+    stale.mkdir(parents=True)
+    (stale / "BroBuddySetup").write_text("old")
+    done = _run(env, "install-package", str(_with_prebuilt(root, "2026.01.01.0100-aaaaaaaa")))
+    assert done.returncode == 0, done.stdout + done.stderr
+    app = apps / "BroBuddy.app/Contents"
+    log = (root / "codesign.log").read_text()
+    assert not (apps / "BroBuddy.app.new").exists() and not (apps / "BroBuddy.app.old").exists()
+    if signed:  # installed unchanged, never re-signed
+        assert (app / "MacOS/BroBuddyApp").read_text() == "signed build\n"
+        assert not (app / "MacOS/BroBuddySetup").exists() and (app / "_CodeSignature").is_dir()
+        assert "-s -" not in log and "--verify --deep --strict" in log
+    else:  # signature invalid: assembled from the raw binary and signed ad hoc, as before
+        assert (app / "MacOS/BroBuddyApp").read_text() == "#!/bin/sh\n"
+        assert (app / "Info.plist").read_bytes() == (REPO / "scripts/mac/Info.plist").read_bytes()
+        assert "-s - --force --deep" in log

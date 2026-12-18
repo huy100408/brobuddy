@@ -18,6 +18,9 @@ struct BuddyHomeView: View {
 
     @State private var input = ""
     @State private var attachments: [FileAttachment] = []
+    /// Wave 3: dropped/picked documents, read by the server with page numbers.
+    @State private var documents: [URL] = []
+    @State private var dropping = false
     @State private var pttDownAt: Date?
     @State private var celebrateUntil: Date?
     @State private var lastState: BroBuddyExecutionState = .idle
@@ -72,6 +75,11 @@ struct BuddyHomeView: View {
                 }
             }
         }
+        .overlay { if dropping { DocumentDropOverlay(vi: vi) } }
+        .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+            DocumentDrop.load(providers) { add($0) }
+            return true
+        }
         .overlay { if let zoomed { zoomOverlay(zoomed) } }
         .overlay(alignment: .top) {
             PermissionBanner(checker: permissions) { Task { await permissions.refresh(settings: settings) } }
@@ -115,13 +123,23 @@ struct BuddyHomeView: View {
         HStack(spacing: 12) {
             if !items.isEmpty {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(agentClient.activeThread?.title.isEmpty == false ? agentClient.activeThread!.title : (vi ? "Trò chuyện" : "Chat"))
+                    Text(verbatim: chatTitle)
                         .font(Buddy.display(17, .bold)).foregroundStyle(Buddy.ink).lineLimit(1)
                     Text(threadMeta).font(Buddy.text(11.5)).foregroundStyle(Buddy.inkFaint).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             statusPill
+            Button { SettingsView.startCategory = .privacy; onNavigate(.settings) } label: {
+                Image(systemName: "lock.shield").font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Buddy.inkSoft)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Buddy.surface.opacity(0.9)))
+                    .overlay(Circle().strokeBorder(Buddy.line, lineWidth: 1))
+            }
+            .buttonStyle(BuddyPressStyle())
+            .help(vi ? "Quyền riêng tư: dữ liệu của bạn đi đâu" : "Privacy: where your data goes")
+            .accessibilityLabel(vi ? "Quyền riêng tư" : "Privacy")
             Button(action: onNewChat) {
                 Image(systemName: "square.and.pencil").font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Buddy.inkSoft)
@@ -135,6 +153,25 @@ struct BuddyHomeView: View {
         }
         .padding(.horizontal, 24)
         .frame(height: 58)
+    }
+
+    /// Named after what this chat is about: the first question (and its document), never a stale thread.
+    private var chatTitle: String {
+        let first = previewItems != nil
+            ? items.first { $0.kind == .userCommand }?.detail
+            : agentClient.activeThread?.messages.first { $0.role == "user" }?.text
+        let title = ChatAttachmentText.title(first ?? agentClient.activeThread?.title ?? "")
+        return title.isEmpty ? (vi ? "Trò chuyện" : "Chat") : title
+    }
+
+    /// The document the conversation is about (latest one read), for follow-up chips and the stage line.
+    private var documentInChat: String? {
+        for item in items.reversed() {
+            if item.kind == .systemStatus, item.title == DocumentCard.feedTitle,
+               let card = DocumentCard.decode(item.hudPayload?.data(using: .utf8)), !card.refused { return card.name }
+            if item.kind == .userCommand, let doc = ChatAttachmentText.document(item.detail) { return doc }
+        }
+        return nil
     }
 
     /// "Today, 14:05" style stamp of the open chat (the greeting belongs to the empty Home, not a chat).
@@ -196,7 +233,7 @@ struct BuddyHomeView: View {
             Spacer(minLength: 20)
             // While thinking the mascot's own "…" thought bubble says it; no second bubble.
             BuddySpeechBubble(tail: .bottom) {
-                Text(mood.caption(vi: vi)).font(Buddy.text(14, .semibold)).foregroundStyle(Buddy.ink)
+                Text(stageLine).font(Buddy.text(14, .semibold)).foregroundStyle(Buddy.ink)
                     .multilineTextAlignment(.center).frame(maxWidth: 200)
             }
             .opacity(mood == .thinking ? 0 : 1)
@@ -220,6 +257,18 @@ struct BuddyHomeView: View {
             Spacer(minLength: 20)
         }
         .frame(maxHeight: .infinity)
+    }
+
+    /// Mid-chat the idle "Ready when you are!" would ignore the answer on screen: invite a follow-up instead.
+    private var stageLine: String {
+        guard mood == .idle else { return mood.caption(vi: vi) }
+        if let doc = documentInChat {
+            // Never split a name like "Sinh học" across lines; long names are shortened instead.
+            let base = (doc as NSString).deletingPathExtension
+            let stem = (base.count > 24 ? String(base.prefix(23)) + "…" : base).replacingOccurrences(of: " ", with: "\u{00A0}")
+            return vi ? "Hỏi thêm về \(stem) nhé!" : "Ask me more about your \(stem)!"
+        }
+        return vi ? "Hỏi tiếp đi, BroBuddy đang nghe!" : "Got a follow-up? Ask away!"
     }
 
     private var handsFreeBinding: Binding<Bool> {
@@ -247,7 +296,7 @@ struct BuddyHomeView: View {
         }
         list.append(QuickAction(id: "summary", title: vi ? "Tóm tắt trang này" : "Summarise this page",
                                 icon: "doc.text.magnifyingglass", tint: Buddy.accent) {
-            send(vi ? "Tóm tắt giúp mình trang đang mở trên màn hình." : "Summarise the page that's open on my screen.")
+            send(vi ? "Tóm tắt giúp tôi trang đang mở trên màn hình." : "Summarise the page that's open on my screen.")
         })
         if FeatureDestination.allCases.contains(.macros) {
             list.append(QuickAction(id: "macro", title: vi ? "Ghi một macro" : "Record a macro",
@@ -255,23 +304,46 @@ struct BuddyHomeView: View {
         }
         list.append(QuickAction(id: "calendar", title: vi ? "Lịch hôm nay có gì?" : "What's on my calendar?",
                                 icon: "calendar", tint: Buddy.accent) {
-            send(vi ? "Hôm nay lịch của mình có gì?" : "What's on my calendar today?")
+            send(vi ? "Hôm nay lịch của tôi có gì?" : "What's on my calendar today?")
         })
         return list
+    }
+
+    /// With a document attached (or just answered about): chips that make sense for it.
+    private func documentActions(_ doc: String) -> [QuickAction] {
+        let ask = { (text: String) in { self.askAboutDocument(text, name: doc) } }
+        return [
+            QuickAction(id: "doc-summary", title: vi ? "Tóm tắt" : "Summarize", icon: "text.alignleft", tint: Buddy.accent,
+                        run: ask(vi ? "Tóm tắt tài liệu này, kèm số trang." : "Summarize this document with page numbers.")),
+            QuickAction(id: "doc-points", title: vi ? "Ý chính" : "Key points", icon: "list.bullet", tint: Buddy.accent,
+                        run: ask(vi ? "Những ý chính của tài liệu này là gì? Ghi số trang." : "What are the key points? Give page numbers.")),
+            QuickAction(id: "doc-quiz", title: vi ? "Đố tôi" : "Quiz me", icon: "questionmark.bubble", tint: Buddy.accent,
+                        run: ask(vi ? "Đố tôi 3 câu ngắn về tài liệu này, từng câu một." : "Quiz me with 3 short questions on this document, one at a time.")),
+        ]
+    }
+
+    /// Sends with the attached documents; mid-chat, the same file again when this session still knows where it is.
+    private func askAboutDocument(_ text: String, name: String) {
+        if !documents.isEmpty { input = text; submit(); return }
+        send(text, documents: DocumentLibrary.known[name].map { [$0] } ?? [])
     }
 
     private func composer(staged: Bool) -> some View {
         // Leading: the chips start on the pill's edge instead of floating centred above it.
         VStack(alignment: .leading, spacing: 10) {
-            if input.isEmpty && attachments.isEmpty && (items.isEmpty || mood == .idle || mood == .done) {
+            let doc = documents.first.map(\.lastPathComponent) ?? documentInChat
+            let idle = items.isEmpty || mood == .idle || mood == .done
+            if input.isEmpty && attachments.isEmpty && (!documents.isEmpty || idle) {
+                let actions = doc.map(documentActions) ?? quickActions
                 ViewThatFits(in: .horizontal) {
-                    chipRow(quickActions)
-                    chipRow(Array(quickActions.prefix(3)))
-                    chipRow(Array(quickActions.prefix(2)))
+                    chipRow(actions)
+                    chipRow(Array(actions.prefix(3)))
+                    chipRow(Array(actions.prefix(2)))
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            if !attachments.isEmpty { attachmentTray }
+            GuideModeRow(vi: vi)
+            if !attachments.isEmpty || !documents.isEmpty { attachmentTray }
             if let problem = speechRecognizer.errorMessage {
                 Label(problem, systemImage: "mic.slash.fill")
                     .font(Buddy.text(12, .medium)).foregroundStyle(Buddy.coral)
@@ -279,7 +351,7 @@ struct BuddyHomeView: View {
                     .background(Capsule().fill(Buddy.coral.opacity(0.12)))
             }
             HStack(alignment: .bottom, spacing: 8) {
-                circleButton("paperclip", tint: attachments.isEmpty ? Buddy.inkSoft : Buddy.accent,
+                circleButton("paperclip", tint: attachments.isEmpty && documents.isEmpty ? Buddy.inkSoft : Buddy.accent,
                              help: vi ? "Đính kèm tệp" : "Attach files", action: pickFiles)
                 TextField(vi ? "Nhắn cho BroBuddy…" : "Message BroBuddy…", text: $input, axis: .vertical)
                     .textFieldStyle(.plain)
@@ -316,6 +388,7 @@ struct BuddyHomeView: View {
     }
 
     private func chipRow(_ actions: [QuickAction]) -> some View {
+        // Even 8 pt gaps from the composer's leading edge (justified rows left huge, uneven holes).
         HStack(spacing: 8) {
             ForEach(actions) { action in
                 BuddyChip(title: action.title, icon: action.icon, tint: action.tint, action: action.run)
@@ -324,12 +397,28 @@ struct BuddyHomeView: View {
     }
 
     private var canSend: Bool {
-        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !documents.isEmpty
     }
 
     private var attachmentTray: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                ForEach(documents, id: \.self) { url in
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.text.magnifyingglass").font(.system(size: 11, weight: .bold)).foregroundStyle(Buddy.accent)
+                        Text(url.lastPathComponent).font(Buddy.text(12, .semibold)).foregroundStyle(Buddy.ink).lineLimit(1)
+                        Text(vi ? "đọc" : "read").font(Buddy.mono(10, .bold)).foregroundStyle(Buddy.accentInk)
+                        Button { documents.removeAll { $0 == url } } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(Buddy.inkFaint)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(vi ? "Bỏ \(url.lastPathComponent)" : "Remove \(url.lastPathComponent)")
+                    }
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(Capsule().fill(Buddy.accentSoft))
+                    .overlay(Capsule().strokeBorder(Buddy.accent.opacity(0.4), lineWidth: 1))
+                    .help(vi ? "BroBuddy sẽ đọc tệp này trên máy và gửi nội dung tới AI để trả lời" : "BroBuddy reads this on your Mac and sends its text to your AI to answer")
+                }
                 ForEach(attachments) { file in
                     HStack(spacing: 6) {
                         Image(systemName: file.iconName).font(.system(size: 11, weight: .semibold)).foregroundStyle(Buddy.accent)
@@ -418,16 +507,30 @@ struct BuddyHomeView: View {
 
     private func submit() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !attachments.isEmpty else { return }
-        let files = attachments
+        guard !text.isEmpty || !attachments.isEmpty || !documents.isEmpty else { return }
+        let files = attachments, docs = documents
         input = ""
         attachments.removeAll()
-        send(text, attachments: files)
+        documents.removeAll()
+        send(text, attachments: files, documents: docs)
     }
 
-    private func send(_ text: String, attachments: [FileAttachment] = []) {
+    private func send(_ text: String, attachments: [FileAttachment] = [], documents: [URL] = []) {
         syncLanguage()
-        agentClient.sendCommand(text, attachments: attachments)
+        DocumentLibrary.remember(documents)
+        agentClient.sendCommand(text, attachments: attachments, documents: documents)
+    }
+
+    /// Pictures keep the picture path; everything else is read as a document (max 3).
+    private func add(_ urls: [URL]) {
+        for url in urls {
+            if DocumentDrop.isPicture(url) {
+                if let file = FileAttachment.from(url: url) { attachments.append(file) }
+            } else if documents.count < 3, !documents.contains(url) {
+                documents.append(url)
+            }
+        }
+        composerFocused = true
     }
 
     private func syncLanguage() {
@@ -443,9 +546,7 @@ struct BuddyHomeView: View {
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         guard panel.runModal() == .OK else { return }
-        for url in panel.urls {
-            if let file = FileAttachment.from(url: url) { attachments.append(file) }
-        }
+        add(panel.urls)
     }
 
     private func zoomOverlay(_ z: ZoomedPicture) -> some View {

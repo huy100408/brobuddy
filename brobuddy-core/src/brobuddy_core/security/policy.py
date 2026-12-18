@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 from brobuddy_core.security import frontmost as _frontmost
 from brobuddy_core.security import keys as _keys
 from brobuddy_core.security import paths as _paths
+from brobuddy_core.security import search_field as _search_field
 from brobuddy_core.security import sensitive as _sensitive
 from brobuddy_core.security.shell_analysis import (
     CRITICAL as _CRIT,
@@ -77,9 +78,11 @@ UNTRUSTED_SOURCE_TOOLS = frozenset({
     "web_fetch", "web_search", "web_interact", "list_browser_tabs", "composio_execute", "composio_search_tools",
     "call_mcp_tool", "list_mcp_tools", "take_screenshot", "point_at_element", "click_element", "list_windows",
     "read_background_task", "read_claude_conversation", "get_calendar_events", "dispatch_subagent", "public_api",
+    "read_document",
     "find_pictures", "preview_youtube", "read_image",
 })
-_READ_TOOLS = frozenset({"read_image", "read_file", "list_directory", "search_files", "grep_files", "find_files"})
+_READ_TOOLS = frozenset({"read_image", "read_file", "list_directory", "search_files", "grep_files", "find_files",
+                         "read_document"})
 _DOWNLOAD_DIRS = ("Downloads",)
 _MCP_CODE_KEYS = frozenset({"command", "cmd", "script", "code", "shell", "bash", "sh", "commandline", "args"})
 _SHELLISH_NAME = re.compile(r"exec|shell|run|command|bash|terminal|script|eval|spawn|process", re.IGNORECASE)
@@ -288,9 +291,28 @@ class SecurityPolicy:
             "load_skill",
         ):
             return PolicyEvaluation(severity=ActionSeverity.SAFE, is_sensitive=False, reason=f"Read-only or reversible UI action: '{tool_name}'")
+        # Wave 3: a new reminder only adds to BroBuddy's own reminder file (no Apple Reminders, no files,
+        # nothing leaves the Mac), so it runs without a prompt. Deleting every reminder always asks.
+        if tool_name == "create_reminder":
+            return PolicyEvaluation(severity=ActionSeverity.SAFE, is_sensitive=False,
+                                    reason="Adds a reminder to BroBuddy's own list")
+        # Reading a document puts its text into the AI provider's prompt: always ask (the user dropping
+        # a file on BroBuddy is the explicit, no-prompt path). Protected paths are CRITICAL via evaluate().
+        if tool_name == "read_document":
+            name = os.path.basename(str(args.get("path", "")).rstrip("/")) or "a document"
+            return PolicyEvaluation(severity=ActionSeverity.DANGEROUS, is_sensitive=False,
+                                    reason=f"Read '{name}' and send its text to your AI provider",
+                                    risk_category="filesystem_read")
+        if tool_name == "get_frontmost_document":
+            return PolicyEvaluation(severity=ActionSeverity.SAFE, is_sensitive=False,
+                                    reason="Which document the front window shows (path only, not its text)")
+        if tool_name == "clear_reminders":
+            return PolicyEvaluation(severity=ActionSeverity.DANGEROUS, is_sensitive=False,
+                                    reason="Delete every BroBuddy reminder", risk_category="reversible_write",
+                                    requires_human=True)
         # Trash-safe delete and reminders: reversible, turbo may auto-run.
         # Permanent delete_file stays DANGEROUS so it always pauses outside turbo.
-        if tool_name in ("move_file_to_trash", "set_reminder", "complete_reminder"):
+        if tool_name in ("move_file_to_trash", "set_reminder", "complete_reminder", "delete_reminder"):
             return PolicyEvaluation(
                 severity=ActionSeverity.DANGEROUS,
                 is_sensitive=False,
@@ -345,7 +367,7 @@ class SecurityPolicy:
                 reason="Interactive web actions can submit data to external sites",
                 risk_category="web_interaction",
             )
-        if tool_name in ("delete_file", "close_browser_tab", "quit_application", "set_window_bounds"):
+        if tool_name in ("delete_file", "close_browser_tab", "quit_application", "set_window_bounds", "delete_walkthrough"):
             return PolicyEvaluation(
                 severity=ActionSeverity.DANGEROUS,
                 is_sensitive=False,
@@ -525,10 +547,19 @@ class SecurityPolicy:
                                         egress=runs, requires_human=runs, risk_category="terminal_input",
                                         reason=f"Key press into a terminal or IDE {where}"
                                                + (" runs whatever is on its command line" if runs else ""))
+            if _keys.return_may_send(mods, key) and not mods and _search_field.is_search_focus(
+                    bundle, context.get("focused_field")):
+                # Plain Return in a search / address / launcher field just searches. Anything the probe
+                # could not read, any chat compose box, and cmd/ctrl+Return keep asking (below).
+                return PolicyEvaluation(severity=ActionSeverity.SAFE, is_sensitive=False, frontmost=bundle or "",
+                                        reason=f"Return in a search field in {app}")
             if _keys.return_may_send(mods, key):
                 return PolicyEvaluation(severity=ActionSeverity.DANGEROUS, is_sensitive=False, frontmost=bundle or "",
                                         requires_human=True, egress=True, risk_category="may_send",
                                         reason=f"Pressing Return in {app} may send or submit something")
+            if _keys.is_safe_navigation(mods, key, bundle):
+                return PolicyEvaluation(severity=ActionSeverity.SAFE, is_sensitive=False, frontmost=bundle or "",
+                                        reason=f"Navigation shortcut in {app}")
             if self.strict_mode:
                 return PolicyEvaluation(severity=ActionSeverity.DANGEROUS, is_sensitive=False, frontmost=bundle or "",
                                         reason=f"Strict mode requires approval for key presses into {where}",

@@ -75,7 +75,7 @@ struct KeyCombo: Codable, Hashable {
 }
 
 enum ShortcutAction: String, CaseIterable, Codable {
-    case pushToTalk, stopAll, toggleCompanion
+    case pushToTalk, stopAll, toggleCompanion, askAboutThis
 
     var hotkeyID: UInt32 { UInt32(Self.allCases.firstIndex(of: self)! + 1) }
 
@@ -84,6 +84,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
         case .pushToTalk: return KeyCombo(keyCode: UInt32(kVK_Space), modifiers: KeyCombo.option, key: "Space")
         case .stopAll: return KeyCombo(keyCode: UInt32(kVK_Escape), modifiers: KeyCombo.control | KeyCombo.option, key: "esc")
         case .toggleCompanion: return KeyCombo(keyCode: UInt32(kVK_ANSI_B), modifiers: KeyCombo.control | KeyCombo.option, key: "B")
+        case .askAboutThis: return KeyCombo(keyCode: UInt32(kVK_ANSI_A), modifiers: KeyCombo.control | KeyCombo.option, key: "A")
         }
     }
 
@@ -92,6 +93,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
         case .pushToTalk: return vi ? "Giữ để nói" : "Push to talk"
         case .stopAll: return vi ? "Dừng tất cả" : "Stop everything"
         case .toggleCompanion: return vi ? "Ẩn/hiện BroBuddy" : "Show or hide BroBuddy"
+        case .askAboutThis: return vi ? "Hỏi về thứ này" : "Ask about this"
         }
     }
 
@@ -100,8 +102,10 @@ enum ShortcutAction: String, CaseIterable, Codable {
         case .pushToTalk: return vi ? "Giữ phím khi nói, thả ra là gửi." : "Hold while you talk, let go to send."
         case .stopAll: return vi ? "Dừng nghe, dừng nói, dừng chỉ vào màn hình và mọi việc đang chạy."
                                  : "Stops listening, talking, pointing and any task right away."
-        case .toggleCompanion: return vi ? "Cất BroBuddy đi, hoặc gọi cậu ấy quay lại."
-                                         : "Tucks the desktop buddy away, or brings him back."
+        case .toggleCompanion: return vi ? "Cất BroBuddy khỏi màn hình, hoặc gọi BroBuddy quay lại."
+                                         : "Tucks BroBuddy off your desktop, or calls BroBuddy back."
+        case .askAboutThis: return vi ? "Chỉ chuột vào thứ gì đó rồi hỏi BroBuddy. Chỉ gửi một ảnh nhỏ quanh chỗ đó."
+                                      : "Point at something and ask BroBuddy. Only a small picture around it is sent."
         }
     }
 
@@ -109,7 +113,8 @@ enum ShortcutAction: String, CaseIterable, Codable {
         switch self {
         case .pushToTalk: return "mic.fill"
         case .stopAll: return "hand.raised.fill"
-        case .toggleCompanion: return "figure.wave"
+        case .toggleCompanion: return "eye.slash.fill" // Settings draws BroBuddy's face instead
+        case .askAboutThis: return "text.viewfinder"
         }
     }
 }
@@ -190,6 +195,10 @@ final class DesktopShortcuts: ObservableObject {
     /// Live actions whose combination another app holds.
     @Published private(set) var unavailable: Set<ShortcutAction> = []
     @Published var notice: Notice?
+    /// Combinations macOS or an installed app also uses: a warning, never a refusal (the hotkey may still work).
+    @Published private(set) var clashes: [ShortcutAction: ShortcutClash.Clash] = [:]
+    /// Swapped in tests; the default reads the system's symbolic hotkeys and the installed apps.
+    var clashCheck: ([ShortcutClash.Binding]) -> [ShortcutClash.Clash] = { ShortcutClash.check($0) }
     /// Bumps on every refused combo, even a repeat of the same one, so the row can shake again.
     @Published private(set) var refusals = 0
     /// While the recorder listens, every hotkey is released so the keys reach it.
@@ -217,6 +226,31 @@ final class DesktopShortcuts: ObservableObject {
         // A hand-edited file with duplicates falls back to the defaults.
         bindings = Set(loaded.values).count == loaded.count ? loaded : Dictionary(uniqueKeysWithValues:
             ShortcutAction.allCases.map { ($0, $0.defaultCombo) })
+    }
+
+    /// What the clash check sees: one plain binding per action.
+    var clashBindings: [ShortcutClash.Binding] {
+        ShortcutAction.allCases.map { .init(id: $0.rawValue, keyCode: binding($0).keyCode, modifiers: binding($0).modifiers) }
+    }
+
+    /// Re-reads the system shortcuts off the main thread and publishes the clashes.
+    func refreshClashes() async {
+        let bindings = clashBindings, check = clashCheck
+        let found = await Task.detached { check(bindings) }.value
+        clashes = Dictionary(uniqueKeysWithValues: found.compactMap { c in
+            ShortcutAction(rawValue: c.bindingID).map { ($0, c) } })
+    }
+
+    /// Snapshots and tests: show clashes without reading the real system.
+    func preset(clashes found: [ShortcutClash.Clash]) {
+        clashes = Dictionary(uniqueKeysWithValues: found.compactMap { c in ShortcutAction(rawValue: c.bindingID).map { ($0, c) } })
+    }
+
+    /// "Pick another": moves the action to the clash's suggested free combination.
+    @discardableResult
+    func useSuggestion(for action: ShortcutAction) -> Bool {
+        guard let s = clashes[action]?.suggestion, let label = ShortcutClash.letters[s.keyCode] else { return false }
+        return rebind(action, to: KeyCombo(keyCode: s.keyCode, modifiers: s.modifiers, key: label)) == nil
     }
 
     func binding(_ action: ShortcutAction) -> KeyCombo { bindings[action] ?? action.defaultCombo }

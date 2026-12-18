@@ -70,12 +70,8 @@ enum PhoneVoiceService {
 
     /// Raw accessor only for ownership-aware reconciliation, never for audio consumers.
     static func loadKeyForSync() -> String? {
-        var q = baseQuery()
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data, let key = String(data: data, encoding: .utf8) else { return nil }
+        guard let data = KeychainHelper.readData(baseQuery()),
+              let key = String(data: data, encoding: .utf8) else { return nil }
         return key
     }
 

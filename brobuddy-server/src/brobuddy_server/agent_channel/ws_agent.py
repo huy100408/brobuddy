@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from pathlib import Path
 from typing import Any, Dict, Optional, Set
 from fastapi import WebSocket, WebSocketDisconnect
 from brobuddy_server.auth import ws_subprotocol
@@ -22,6 +23,11 @@ def _conversation_id(data: Dict[str, Any]) -> str:
     if not isinstance(value, str) or len(value) > 64 or not value.isprintable():
         return ""
     return value.strip()
+
+
+def _status_mode() -> str:
+    from brobuddy_core.guide.modes import STORE
+    return STORE.status_mode()
 
 
 class AgentWebSocketManager:
@@ -50,6 +56,7 @@ class AgentWebSocketManager:
             "server": "BroBuddy-Server",
             "agent_ready": self.agent is not None,
             "pending_approvals": len(self.approvals.get_pending_requests()),
+            "mode": _status_mode(),
         }
         await websocket.send_text(json.dumps(status_msg))
 
@@ -65,6 +72,8 @@ class AgentWebSocketManager:
 
     async def broadcast_json(self, payload: Dict[str, Any]) -> None:
         """Broadcast a structured JSON payload to all active agent clients."""
+        if payload.get("type") == "status" and "mode" not in payload:
+            payload = {**payload, "mode": _status_mode()}  # wave 2: every status carries the run mode
         text = json.dumps(payload)
         async with self._lock:
             clients = list(self._connections)
@@ -83,6 +92,10 @@ class AgentWebSocketManager:
     async def handle_message(self, websocket: WebSocket, data: Dict[str, Any]) -> None:
         """Process inbound message from the mobile companion app."""
         msg_type = data.get("type", "")
+        from brobuddy_server.agent_channel import guide_ws
+        if msg_type in guide_ws.GUIDE_MESSAGES:  # wave 2 guide mode and walkthroughs
+            await guide_ws.handle(self, websocket, msg_type, data)
+            return
 
         # 1. Text Command from User
         if msg_type == "command":
@@ -91,6 +104,7 @@ class AgentWebSocketManager:
             if language not in ("en", "vi"):
                 language = "en"
             conversation_id = _conversation_id(data)
+            shown = None
 
             # Ingest attached documents, code, images, and data files
             attachments = data.get("attachments") or data.get("files") or []
@@ -129,6 +143,22 @@ class AgentWebSocketManager:
                     else:
                         command_text = "\n\n".join(file_blocks) + "\n\nUser Directive: Please review, analyze, and process the attached file(s)."
 
+            # Wave 3: files the user dropped on BroBuddy (paths). Only this Mac's own app may name local
+            # paths; a paired phone must never make the Mac read its files.
+            if data.get("documents"):
+                from brobuddy_server.auth import MASTER
+                if getattr(websocket.state, "auth_kind", None) != MASTER:
+                    await websocket.send_text(json.dumps({"type": "error", "message": "Only the BroBuddy app on this Mac can share its files."}))
+                    return
+                blocks = await self.read_documents(data.get("documents"), language)
+                if not blocks and not command_text:
+                    return
+                directive = command_text or ("Tóm tắt tài liệu này, có ghi số trang." if language == "vi"
+                                             else "Summarize this document with page citations.")
+                if blocks:
+                    shown = directive  # the status line shows the question, not pages of document text
+                    command_text = "\n\n".join(blocks) + "\n\nUser Directive: " + directive
+
             if not command_text:
                 await websocket.send_text(json.dumps({"type": "error", "message": "Empty command text"}))
                 return
@@ -139,9 +169,12 @@ class AgentWebSocketManager:
 
             async with self._dispatch_lock:
                 await self._cancel_current()
+                pause = self._pause()
+                if pause is not None:
+                    pause.reset()  # a new command starts unpaused; only input after it counts
                 # No old task may emit idle after the replacement starts.
                 self._current_task = asyncio.create_task(
-                    self._run_agent_task(command_text, language, conversation_id))
+                    self._run_agent_task(command_text, language, conversation_id, data.get("mode"), shown=shown))
 
         # 2. Interactive Security Approval Response from Mobile App
         elif msg_type == "approval_response":
@@ -192,6 +225,26 @@ class AgentWebSocketManager:
             result = await self.stop_all()
             await websocket.send_text(json.dumps({"type": "stop_all_ack", **result}))
 
+        # 3a'. Wave 2: the Mac app saw real (non-BroBuddy) user input, answered a "show me first" preview,
+        # or asked to resume / reconfigure the pause. Fire-and-forget: no reply.
+        elif msg_type == "user_activity":
+            pause = self._pause()
+            if pause is not None:
+                await pause.note_activity(str(data.get("kind", "")), data.get("distance"))
+        elif msg_type == "resume":
+            pause = self._pause()
+            if pause is not None:
+                await pause.resume("user")
+        elif msg_type == "pause_config":
+            pause = self._pause()
+            if pause is not None:
+                pause.configure(quiet_s=data.get("quiet_s"), enabled=data.get("enabled"))
+        elif msg_type == "preview_response":
+            gatekeeper = getattr(self.agent, "gatekeeper", None)
+            preview = getattr(gatekeeper, "preview", None)
+            if preview is not None:
+                preview.resolve(data.get("preview_id"), data.get("decision"))
+
         # 3b. Barge-in: the user started talking. Stop BroBuddy's speech for this run
         # but leave a running tool alone; a new command cancels the task as usual.
         elif msg_type == "interrupt":
@@ -214,6 +267,19 @@ class AgentWebSocketManager:
         else:
             await websocket.send_text(json.dumps({"type": "error", "message": f"Unknown message type: '{msg_type}'"}))
 
+    def _pause(self) -> Optional[Any]:
+        """The gatekeeper's PauseController, told whether a task is running (activity only pauses a run)."""
+        pause = getattr(getattr(self.agent, "gatekeeper", None), "pause", None)
+        if pause is not None and pause.is_running is None:
+            def running() -> bool:
+                task = self._current_task
+                if task is not None and not task.done():
+                    return True
+                fn = getattr(self.agent, "running_tasks", None)
+                return bool(fn and fn())
+            pause.is_running = running
+        return pause
+
     async def stop_all(self, reason: str = "user") -> Dict[str, Any]:
         """Stop everything, now. Idempotent, never waits on slow work (target < 300 ms).
 
@@ -226,6 +292,15 @@ class AgentWebSocketManager:
                                   "click_aborted": False}
         state = self.server_state
         bus = getattr(state, "event_bus", None)
+
+        # 0. A paused task or a preview waiting for an answer must not outlive the stop.
+        gatekeeper = getattr(self.agent, "gatekeeper", None)
+        for part, method in ((getattr(gatekeeper, "pause", None), "reset"), (getattr(gatekeeper, "preview", None), "cancel_all")):
+            if part is not None:
+                try:
+                    getattr(part, method)()
+                except Exception:
+                    logger.exception("stop_all: clearing %s failed", method)
 
         # 1. A pending glide must not click: flip the flag before anything else can await.
         try:
@@ -248,6 +323,14 @@ class AgentWebSocketManager:
                 result["macro_stopped"] = bool(await macro.stop_all())
             except Exception:
                 logger.exception("stop_all: stopping macros failed")
+
+        # 3b. A walkthrough and the screen watcher (abandoned "stopped"; the capture badge ends).
+        guide = getattr(self.agent, "guide", None)
+        if guide is not None:
+            try:
+                await asyncio.wait_for(guide.stop_all(), 0.2)
+            except Exception:
+                logger.exception("stop_all: stopping the walkthrough failed")
 
         # 4. The running agent task(s): the one this server started plus any other caller's.
         tasks = set()
@@ -287,6 +370,30 @@ class AgentWebSocketManager:
         logger.warning("Stop-all (%s): %s", reason, result)
         return result
 
+    async def read_documents(self, items: Any, language: str) -> list:
+        """Extract dropped files locally; broadcast a card per file. Returns prompt blocks."""
+        from brobuddy_core import documents
+        blocks: list = []
+        if not isinstance(items, list):
+            return blocks
+        for item in items[:3]:
+            path = item.get("path") if isinstance(item, dict) else None
+            try:
+                doc = await asyncio.to_thread(documents.extract, path if isinstance(path, str) else "")
+            except documents.DocumentError as error:
+                if error.code == "image" and isinstance(path, str):
+                    blocks.append(f"--- [ATTACHED IMAGE: {path}] Look at it with read_image. ---")
+                    continue
+                await self.broadcast_json({"type": "document_reading", "status": "refused", "code": error.code,
+                                           "name": Path(str(path or "")).name[:120],
+                                           "message": str(error)})
+                continue
+            from brobuddy_core import knowledge
+            knowledge.note_tool_result("read_document", {"path": doc.path}, {"ok": True})
+            await self.broadcast_json({"type": "document_reading", "status": "reading", **doc.card()})
+            blocks.append(documents.prompt_block(doc))
+        return blocks
+
     async def _cancel_current(self) -> None:
         task = self._current_task
         if task and not task.done():
@@ -294,13 +401,18 @@ class AgentWebSocketManager:
             await asyncio.gather(task, return_exceptions=True)
         self._current_task = None
 
-    async def _run_agent_task(self, prompt: str, language: str = "en", conversation_id: str = "") -> None:
+    async def _run_agent_task(self, prompt: str, language: str = "en", conversation_id: str = "",
+                              mode: Any = None, shown: Optional[str] = None) -> None:
         """Run agent task and broadcast result or error."""
         try:
-            await self.broadcast_json({"type": "status", "status": "thinking", "command": f"Executing: {prompt}", "detail": f"Executing: {prompt}"})
+            label = f"Executing: {shown if shown is not None else prompt}"
+            await self.broadcast_json({"type": "status", "status": "thinking", "command": label, "detail": label})
             kwargs: Dict[str, Any] = {"language": language}
             if conversation_id:
                 kwargs["conversation_id"] = conversation_id
+            from brobuddy_core.guide.modes import normalize
+            if normalize(mode):
+                kwargs["mode"] = normalize(mode)  # this command only; the chat's mode is unchanged
             final_answer = await self.agent.execute_task(prompt, **kwargs)
             if not final_answer or not str(final_answer).strip():
                 raise RuntimeError("The agent returned no result. The task did not complete, Sir.")

@@ -13,6 +13,14 @@ from brobuddy_server.agent_channel.ws_agent import AgentWebSocketManager
 logger = logging.getLogger("brobuddy.server.bridge")
 
 
+WALKTHROUGH_FIELDS = {
+    "walkthrough_step": ("walk_id", "step", "total_max", "generation", "instruction", "target", "source", "app"),
+    "walkthrough_back": ("walk_id", "step", "generation"),
+    "walkthrough_done": ("walk_id", "steps", "can_save", "summary"),
+    "walkthrough_abandoned": ("walk_id", "step", "reason"),
+}
+
+
 class AgentEventBridge:
     """Subscribes to EventBus and broadcasts serialized events to connected mobile clients."""
 
@@ -39,8 +47,10 @@ class AgentEventBridge:
         self.event_bus.subscribe("voice_interrupted", self._on_voice_interrupted)
 
         for event_type in ("draw_strokes", "draw_clear", "ambient_suggestion", "mascot_pose", "security_shield",
-                           "macro_recording", "macro_step", "screen_capture"):
+                           "macro_recording", "macro_step", "screen_capture", "action_preview", "paused", "resumed"):
             self.event_bus.subscribe(event_type, self._on_phase4)
+        for event_type in WALKTHROUGH_FIELDS:  # wave 2 walkthroughs (screen_changed stays internal)
+            self.event_bus.subscribe(event_type, self._on_walkthrough)
         self._subscribed = True
         logger.info("AgentEventBridge attached to EventBus.")
 
@@ -62,10 +72,17 @@ class AgentEventBridge:
             "mascot_pose": ("pose", "reason"),
             "security_shield": ("tool", "reason", "blocked_injections"),
             "screen_capture": ("phase", "source"),
+            "action_preview": ("preview_id", "tool", "friendly_label", "target", "hold_ms", "app"),
+            "paused": ("reason", "kind", "resume_after_s"),
+            "resumed": ("reason",),
         }[event.event_type]
         payload = {key: getattr(event, key) for key in fields}
         if payload.get("source_path", True) is None:
             payload.pop("source_path", None)
+        await self.ws_manager.broadcast_json({"type": event.event_type, **payload})
+
+    async def _on_walkthrough(self, event: Any) -> None:
+        payload = {key: getattr(event, key) for key in WALKTHROUGH_FIELDS[event.event_type]}
         await self.ws_manager.broadcast_json({"type": event.event_type, **payload})
 
     async def _on_pointer(self, event: Any) -> None:

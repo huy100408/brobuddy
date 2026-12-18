@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BroBuddy Privacy: where your data goes</title>
+<meta name="description" content="Exactly where BroBuddy's screen pictures, voice, chats, files and logs go, what never leaves your Mac, and how to delete everything.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://huy100408.github.io/jarvis-install/privacy.html">
+<link rel="alternate" hreflang="en" href="https://huy100408.github.io/jarvis-install/privacy.html">
+<link rel="alternate" hreflang="vi" href="https://huy100408.github.io/jarvis-install/vi/quyen-rieng-tu.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BroBuddy">
+<meta property="og:title" content="BroBuddy Privacy: where your data goes">
+<meta property="og:image" content="https://huy100408.github.io/jarvis-install/assets/og.png">
+<meta name="theme-color" content="#F4F9FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1221" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/boot.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/brand/icon-96.png" width="34" height="34" alt="">BroBuddy</a>
+    <div class="lang" role="group" aria-label="Language">
+      <a href="privacy.html" aria-current="page" aria-label="English">EN</a>
+      <a href="vi/quyen-rieng-tu.html" hreflang="vi" aria-label="Tiếng Việt">VI</a>
+    </div>
+    <a class="btn sm" href="./#download">Download</a>
+  </div>
+</header>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+
+<main id="main" class="doc">
+  <div class="wrap">
+    <p class="eyebrow">Privacy</p>
+    <h1>Where your data goes</h1>
+    <p class="lead">BroBuddy runs on your own Mac. We run no server, no accounts and no analytics. The only thing that ever leaves your Mac is what you send to the AI you picked, and what you send to a voice service if you added your own key. The same facts are shown live inside the app under <strong>Settings › Privacy</strong>, read from your real settings and folders.</p>
+
+    <h2 id="screen">Screen pictures</h2>
+    <p>BroBuddy looks at your screen only when you ask it to, or while a task you started needs it. A small eye badge shows the whole time it is looking. Pictures go to the one AI you picked in Settings: Claude Code or Codex through your own subscription, an API provider with your own key, or Ollama and LM Studio, which keep them on your Mac. They are not saved by BroBuddy and they are never sent anywhere else.</p>
+
+    <h2 id="voice">Voice</h2>
+    <ul>
+      <li><strong>Listening:</strong> once the Whisper speech model is installed, it turns your voice into text on your Mac and the audio is never uploaded. Before it is installed, the Mac can use Apple's speech recognition, which Apple may process on its servers.</li>
+      <li><strong>Speaking:</strong> Kokoro (English) and VieNeu (Vietnamese) run on your Mac. If you save your own Fish Audio key, the text to be spoken is sent to Fish Audio: for Vietnamese always, and for English when you choose Fish as the voice. No key, no cloud voice.</li>
+    </ul>
+
+    <h2 id="files">What is kept on your Mac</h2>
+    <p>Everything below is a plain file on your own computer. Nothing is synced.</p>
+    <table>
+      <thead><tr><th>What</th><th>Where</th></tr></thead>
+      <tbody>
+        <tr><td>Chats (this app's conversation list)</td><td>Saved by the BroBuddy app on this Mac</td></tr>
+        <tr><td>Memory (facts you asked it to remember)</td><td><code>~/Library/Application Support/BroBuddy/core/memory.json</code>, <code>~/Library/Application Support/BroBuddy/memory.json</code></td></tr>
+        <tr><td>Documents (names and paths of files you opened with BroBuddy, never their contents)</td><td><code>~/.brobuddy/brobuddy.db</code></td></tr>
+        <tr><td>Reminders</td><td><code>~/Library/Application Support/BroBuddy/reminders</code></td></tr>
+        <tr><td>Macros and walkthroughs</td><td><code>~/.brobuddy/macros</code>, <code>~/.brobuddy/packs</code>, <code>~/.brobuddy/walkthroughs</code></td></tr>
+        <tr><td>Logs (what BroBuddy did, and what you approved)</td><td><code>~/.brobuddy/audit.jsonl</code>, <code>~/Library/Application Support/BroBuddy/core/audit.jsonl</code>, <code>~/Library/Application Support/BroBuddy/background-tasks</code></td></tr>
+        <tr><td>Spoken-reply cache</td><td><code>~/Library/Application Support/BroBuddy/voice-cache</code></td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="never">What never leaves</h2>
+    <ul>
+      <li>Passwords and anything in your Keychain. BroBuddy stops and asks you first, and never reads them out.</li>
+      <li>Fields macOS marks as secure, such as password boxes.</li>
+      <li>Your AI provider keys and Fish Audio key: they live in the macOS Keychain and can be saved or removed but never shown again.</li>
+    </ul>
+
+    <h2 id="delete">Delete my data</h2>
+    <p>Open <strong>Settings › Privacy</strong> in the app. Each kind of data has its own delete button, and BroBuddy asks you to confirm before it deletes anything. You can also delete the folders above by hand, or run <code>brobuddy uninstall</code>.</p>
+
+    <div class="note"><p>The full legal text is in the <a href="terms.html">Terms &amp; Privacy</a>. Spotted something that does not match what the app does? <a href="https://github.com/huy100408/brobuddy/issues">Tell us</a>.</p></div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="./">Home</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms &amp; Privacy</a>
+      <a href="https://github.com/huy100408/brobuddy/issues">Feedback</a>
+    </nav>
+    <span>© 2026 Brian Nguyen</span>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

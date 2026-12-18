@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>BroBuddy</string>
+    <key>CFBundleExecutable</key>
+    <string>BroBuddyApp</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.jarvis.autonomous.mac</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>BroBuddy</string>
+    <key>CFBundleIconFile</key>
+    <string>BroBuddy</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.3</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>BroBuddy uses your microphone for Push-to-Talk and hands-free ("Hey BroBuddy") voice commands.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>BroBuddy uses speech recognition to turn your voice commands into actions on your Mac.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>BroBuddy reads your calendar when you enable calendar briefings.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>BroBuddy reads upcoming events for your calendar briefings.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>BroBuddy accesses reminders when you enable reminder assistance.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>BroBuddy reads and manages reminders at your request.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+</dict>
+</plist>

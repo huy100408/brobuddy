@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quyền riêng tư của BroBuddy: dữ liệu của bạn đi đâu</title>
+<meta name="description" content="Ảnh màn hình, giọng nói, cuộc trò chuyện, tệp và nhật ký của BroBuddy đi đâu, điều gì không bao giờ rời khỏi máy Mac và cách xóa tất cả.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://huy100408.github.io/jarvis-install/vi/quyen-rieng-tu.html">
+<link rel="alternate" hreflang="vi" href="https://huy100408.github.io/jarvis-install/vi/quyen-rieng-tu.html">
+<link rel="alternate" hreflang="en" href="https://huy100408.github.io/jarvis-install/privacy.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BroBuddy">
+<meta property="og:locale" content="vi_VN">
+<meta property="og:title" content="Quyền riêng tư của BroBuddy: dữ liệu của bạn đi đâu">
+<meta property="og:image" content="https://huy100408.github.io/jarvis-install/assets/og.png">
+<meta name="theme-color" content="#F4F9FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1221" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/boot.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Chuyển tới nội dung</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../assets/brand/icon-96.png" width="34" height="34" alt="">BroBuddy</a>
+    <div class="lang" role="group" aria-label="Ngôn ngữ">
+      <a href="../privacy.html" hreflang="en" aria-label="English">EN</a>
+      <a href="quyen-rieng-tu.html" aria-current="page" aria-label="Tiếng Việt">VI</a>
+    </div>
+    <a class="btn sm" href="./#download">Tải về</a>
+  </div>
+</header>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+
+<main id="main" class="doc">
+  <div class="wrap">
+    <p class="eyebrow">Quyền riêng tư</p>
+    <h1>Dữ liệu của bạn đi đâu</h1>
+    <p class="lead">BroBuddy chạy ngay trên máy Mac của bạn. Chúng tôi không có máy chủ, không có tài khoản và không có phân tích dữ liệu. Thứ duy nhất rời khỏi máy là những gì bạn gửi cho AI bạn đã chọn, và những gì bạn gửi cho dịch vụ giọng nói nếu bạn tự thêm khóa. Các thông tin này cũng hiện trực tiếp trong ứng dụng ở <strong>Cài đặt › Quyền riêng tư</strong>, đọc từ cài đặt và thư mục thật của bạn.</p>
+
+    <h2 id="screen">Ảnh màn hình</h2>
+    <p>BroBuddy chỉ nhìn màn hình khi bạn nhờ, hoặc khi việc bạn giao cần nhìn. Một huy hiệu hình con mắt nhỏ luôn hiện suốt lúc BroBuddy đang nhìn. Ảnh chỉ đi tới đúng một AI bạn đã chọn trong Cài đặt: Claude Code hoặc Codex qua gói đăng ký của bạn, nhà cung cấp API với khóa của bạn, hoặc Ollama và LM Studio, nơi ảnh ở lại trên máy Mac. BroBuddy không lưu ảnh và không gửi đi đâu khác.</p>
+
+    <h2 id="voice">Giọng nói</h2>
+    <ul>
+      <li><strong>Nghe:</strong> khi đã cài mô hình Whisper, giọng của bạn được chuyển thành chữ ngay trên máy Mac và âm thanh không bao giờ được tải lên. Trước khi cài, máy Mac có thể dùng nhận dạng giọng nói của Apple, và Apple có thể xử lý trên máy chủ của họ.</li>
+      <li><strong>Nói:</strong> Kokoro (tiếng Anh) và VieNeu (tiếng Việt) chạy trên máy Mac. Nếu bạn lưu khóa Fish Audio của riêng bạn, đoạn chữ cần đọc sẽ được gửi cho Fish Audio: tiếng Việt thì luôn như vậy, tiếng Anh thì khi bạn chọn Fish làm giọng đọc. Không có khóa thì không có giọng nói trên đám mây.</li>
+    </ul>
+
+    <h2 id="files">Những gì được giữ trên máy Mac</h2>
+    <p>Mọi thứ dưới đây là tệp thường trên máy tính của bạn. Không có gì được đồng bộ.</p>
+    <table>
+      <thead><tr><th>Gì</th><th>Ở đâu</th></tr></thead>
+      <tbody>
+        <tr><td>Cuộc trò chuyện (danh sách trong ứng dụng)</td><td>Do ứng dụng BroBuddy lưu trên máy Mac này</td></tr>
+        <tr><td>Bộ nhớ (điều bạn nhờ BroBuddy nhớ)</td><td><code>~/Library/Application Support/BroBuddy/core/memory.json</code>, <code>~/Library/Application Support/BroBuddy/memory.json</code></td></tr>
+        <tr><td>Tài liệu (tên và đường dẫn tệp bạn đã mở bằng BroBuddy, không bao giờ là nội dung)</td><td><code>~/.brobuddy/brobuddy.db</code></td></tr>
+        <tr><td>Lời nhắc</td><td><code>~/Library/Application Support/BroBuddy/reminders</code></td></tr>
+        <tr><td>Macro và hướng dẫn từng bước</td><td><code>~/.brobuddy/macros</code>, <code>~/.brobuddy/packs</code>, <code>~/.brobuddy/walkthroughs</code></td></tr>
+        <tr><td>Nhật ký (BroBuddy đã làm gì và bạn đã duyệt gì)</td><td><code>~/.brobuddy/audit.jsonl</code>, <code>~/Library/Application Support/BroBuddy/core/audit.jsonl</code>, <code>~/Library/Application Support/BroBuddy/background-tasks</code></td></tr>
+        <tr><td>Bộ nhớ đệm giọng đọc</td><td><code>~/Library/Application Support/BroBuddy/voice-cache</code></td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="never">Không bao giờ rời khỏi máy</h2>
+    <ul>
+      <li>Mật khẩu và mọi thứ trong Keychain. BroBuddy dừng lại và hỏi bạn trước, và không bao giờ đọc chúng ra.</li>
+      <li>Các ô macOS đánh dấu là bảo mật, như ô nhập mật khẩu.</li>
+      <li>Khóa nhà cung cấp AI và khóa Fish Audio: chúng nằm trong Keychain của macOS, bạn lưu hoặc xóa được nhưng không bao giờ xem lại được.</li>
+    </ul>
+
+    <h2 id="delete">Xóa dữ liệu của tôi</h2>
+    <p>Mở <strong>Cài đặt › Quyền riêng tư</strong> trong ứng dụng. Mỗi loại dữ liệu có nút xóa riêng, và BroBuddy hỏi xác nhận trước khi xóa bất cứ thứ gì. Bạn cũng có thể tự xóa các thư mục ở trên, hoặc chạy <code>brobuddy uninstall</code>.</p>
+
+    <div class="note"><p>Văn bản pháp lý đầy đủ nằm trong <a href="../terms.html">Điều khoản &amp; Quyền riêng tư</a> (hiện chỉ có tiếng Anh). Thấy điều gì không khớp với cách ứng dụng hoạt động? <a href="https://github.com/huy100408/brobuddy/issues">Báo cho chúng tôi</a>.</p></div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <nav aria-label="Chân trang">
+      <a href="./">Trang chủ</a>
+      <a href="quyen-rieng-tu.html">Quyền riêng tư</a>
+      <a href="../terms.html">Điều khoản &amp; Quyền riêng tư</a>
+      <a href="https://github.com/huy100408/brobuddy/issues">Góp ý</a>
+    </nav>
+    <span>© 2026 Brian Nguyen</span>
+  </div>
+</footer>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

@@ -38,6 +38,18 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://huy100408.github.io/jarvis-install/privacy.html</loc>
+    <lastmod>2026-12-18</lastmod>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://huy100408.github.io/jarvis-install/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="vi" href="https://huy100408.github.io/jarvis-install/vi/quyen-rieng-tu.html"/>
+  </url>
+  <url>
+    <loc>https://huy100408.github.io/jarvis-install/vi/quyen-rieng-tu.html</loc>
+    <lastmod>2026-12-18</lastmod>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://huy100408.github.io/jarvis-install/terms.html</loc>
     <lastmod>2026-12-12</lastmod>
     <priority>0.3</priority>

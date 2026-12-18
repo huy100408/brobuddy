@@ -15,6 +15,7 @@ final class Companion3DView: NSView, WKNavigationDelegate {
     var onError: ((String) -> Void)?
     // Desired page state, replayed once the page reports ready.
     private var clip = "01_idle_normal", paused = false, reduced = false, fps = 24, moving = false, side = 0
+    private var aim = CGVector.zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -41,8 +42,16 @@ final class Companion3DView: NSView, WKNavigationDelegate {
     func setFPS(_ value: Int) { guard fps != value else { return }; fps = value; call("setFPS(\(value))") }
     func setReduced(_ value: Bool) { guard reduced != value else { return }; reduced = value; call("setReduced(\(value))") }
     func setMoving(_ value: Bool) { guard moving != value else { return }; moving = value; call("setMoving(\(value))") }
-    /// Swing the arm toward -1 (left), +1 (right), or rest with 0.
-    func point(_ value: Int) { guard side != value else { return }; side = value; call("point(\(value))") }
+    /// Point the arm on side -1 (left) or +1 (right) along `aim`, the screen direction (y down) from
+    /// his shoulder to the target (`CompanionDisplay.aim`; zero = straight out). 0 lowers it.
+    func point(_ value: Int, aim direction: CGVector = .zero) {
+        let direction = direction.dx.isFinite && direction.dy.isFinite ? direction : .zero
+        guard side != value || aim != direction else { return }
+        side = value
+        aim = direction
+        call(pointCall)
+    }
+    private var pointCall: String { "point(\(side), \(Double(aim.dx)), \(Double(aim.dy)))" }
 
     /// Free the GL context and the web process now instead of whenever ARC gets to it.
     func tearDown() {
@@ -70,7 +79,7 @@ final class Companion3DView: NSView, WKNavigationDelegate {
                 anchors = [-1: CGPoint(x: l[0], y: l[1]), 1: CGPoint(x: r[0], y: r[1])]
             }
             call("setReduced(\(reduced))"); call("setFPS(\(fps))"); call("play('\(clip)')")
-            call("setMoving(\(moving))"); call("point(\(side))"); call("setPaused(\(paused))")
+            call("setMoving(\(moving))"); call(pointCall); call("setPaused(\(paused))")
         case "mask":
             if let n = m["n"] as? Int, let grid = m["grid"] as? String, let parsed = CompanionHitMask(n: n, grid: grid) { mask = parsed }
         case "error":

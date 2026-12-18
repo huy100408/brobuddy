@@ -157,7 +157,8 @@ final class CompanionLiveProbe: XCTestCase {
         red.orderFrontRegardless(); extra.append(red)
         panel.orderFrontRegardless()
         panel.setFrameOrigin(landing.frame.origin)
-        render.point(landing.side)
+        render.point(landing.side, aim: CompanionDisplay.aim(frame: landing.frame, side: landing.side,
+                                                             anchor: render.anchors[landing.side]!, at: ring))
         spin(1.2)
         let region = quartz(area).integral
         let img = try capture(region, "point-tip-probe")

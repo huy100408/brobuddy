@@ -26,6 +26,8 @@ SECRET_KINDS = K.API_KINDS
 TEST_TIMEOUT = 30.0
 _TEST_SYSTEM = "You are a helpful assistant."
 _TEST_PROMPT = "Reply with the single word OK."
+# Onboarding's "say hi": a real generation the user can read.
+_HI_PROMPT = "Say hi to your new friend in at most eight friendly words. No emoji."
 _NO_AI = ("No AI is ready yet. Sign in to Claude Code or Codex, start Ollama or LM Studio, or add an API key.",
           "Open BroBuddy settings and pick an AI.")
 
@@ -335,7 +337,8 @@ class RouterSettings:
         client = self._build(kind, "unused")
         return await client.models()
 
-    async def run_test(self, *, tier: str | None = None, provider: str | None = None, model: str | None = None) -> dict:
+    async def run_test(self, *, tier: str | None = None, provider: str | None = None, model: str | None = None,
+                       say_hi: bool = False) -> dict:
         """One harmless prompt, no tools/history. Provider-level problems come back as success:false + a code."""
         self.provider._ensure_available()
         started = time.monotonic()
@@ -373,7 +376,7 @@ class RouterSettings:
         try:
             client = await asyncio.to_thread(self._build, kind, used)
             data = await asyncio.wait_for(client.generate(
-                [{"role": "user", "content": _TEST_PROMPT}], _TEST_SYSTEM, max_tokens=32), TEST_TIMEOUT)
+                [{"role": "user", "content": _HI_PROMPT if say_hi else _TEST_PROMPT}], _TEST_SYSTEM, max_tokens=32), TEST_TIMEOUT)
         except asyncio.TimeoutError:
             return result(kind, used, "timeout")
         except SettingsError:
@@ -383,7 +386,7 @@ class RouterSettings:
         except Exception:
             return result(kind, used, "failed")
         text = self._reply_text(data, getattr(client, "protocol", "openai"))
-        return result(kind, used, None if text else "empty_reply", text[:40] if text else None)
+        return result(kind, used, None if text else "empty_reply", (text[:80] if say_hi else text[:40]) if text else None)
 
     @staticmethod
     def _error_code(exc: ProviderError) -> str:

@@ -153,3 +153,41 @@ def is_return(key: str) -> bool:
 def return_may_send(mods: FrozenSet[str], key: str) -> bool:
     """Plain Return and cmd/ctrl+Return send or submit; shift/option+Return only add a line."""
     return is_return(key) and not (mods and mods <= NEWLINE_MODIFIERS)
+
+
+# ---------------------------------------------------------------------------------------------
+# Navigation chords that only move around (scroll, back/forward, reload, tabs, zoom, find). They
+# cannot send, delete or quit anything, so a *known, non-terminal* frontmost app may receive them
+# without the strict-mode "ask for every key press". Close-tab (cmd+w) is NOT here: it always asks.
+# Everything else, and every chord in a terminal, an unknown app or BroBuddy itself, is unchanged.
+BROWSER_BUNDLES = frozenset(b.casefold() for b in (
+    "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome", "com.google.Chrome.beta",
+    "com.google.Chrome.dev", "com.google.Chrome.canary", "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition",
+    "org.mozilla.nightly", "company.thebrowser.Browser", "com.microsoft.edgemac", "com.microsoft.edgemac.Beta",
+    "com.brave.Browser", "com.brave.Browser.beta", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+    "com.kagi.kagimacOS", "app.zen-browser.zen", "com.duckduckgo.macos.browser", "ai.perplexity.comet",
+))
+_BROWSER_NAV = frozenset({
+    (frozenset({"cmd"}), "["), (frozenset({"cmd"}), "]"), (frozenset({"cmd"}), "r"), (frozenset({"cmd"}), "t"),
+    (frozenset({"cmd"}), "="), (frozenset({"cmd"}), "-"), (frozenset({"cmd"}), "0"),
+    (frozenset({"ctrl"}), "tab"), (frozenset({"ctrl", "shift"}), "tab"),
+    (frozenset({"cmd", "shift"}), "["), (frozenset({"cmd", "shift"}), "]"),
+})
+_ANY_APP_NAV = frozenset({
+    (frozenset(), "pageup"), (frozenset(), "pagedown"), (frozenset(), "home"), (frozenset(), "end"),
+    (frozenset({"cmd"}), "f"), (frozenset({"cmd"}), "up"), (frozenset({"cmd"}), "down"),
+})
+_NO_CMD_DOWN = frozenset({"com.apple.finder"})  # cmd+down opens the selected item there
+
+
+def is_safe_navigation(mods: FrozenSet[str], key: str, bundle: Optional[str]) -> bool:
+    """True for a view-only chord in a known, non-terminal app (see above). Fails closed on no bundle."""
+    if not bundle:
+        return False
+    b = bundle.casefold()
+    chord = (mods, key)
+    if chord in _BROWSER_NAV:
+        return b in BROWSER_BUNDLES
+    if chord in _ANY_APP_NAV:
+        return not (key == "down" and mods and b in _NO_CMD_DOWN)
+    return False

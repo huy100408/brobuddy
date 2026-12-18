@@ -63,11 +63,12 @@ struct ShortcutsSettingsCard: View {
                     .modifier(Shake(amount: shakes))
                 } else {
                     row(action)
+                    if let clash = shortcuts.clashes[action] { ShortcutClashChip(action: action, clash: clash, vi: vi) { shortcuts.useSuggestion(for: action) } }
                 }
                 // The amber box draws its own edge; a line right under it would double it.
                 if shortcuts.notice?.action != action { Divider().overlay(Buddy.line) }
             }
-            comingSoonRow
+            InputMonitoringHint(vi: vi)
             HStack {
                 Text(vi ? "Bấm vào một phím tắt rồi nhấn tổ hợp mới. Esc để hủy."
                         : "Click a shortcut, then press the new keys. Esc cancels.")
@@ -82,6 +83,7 @@ struct ShortcutsSettingsCard: View {
                 .opacity(recordingAction != nil ? 0.45 : 1)
             }
         }
+        .task(id: shortcuts.bindings) { await shortcuts.refreshClashes() }
         .onChange(of: shortcuts.refusals) { _ in
             // Reduce Motion: the amber highlight alone says it.
             guard !reduceMotion else { return }
@@ -93,7 +95,16 @@ struct ShortcutsSettingsCard: View {
 
     private func row(_ action: ShortcutAction) -> some View {
         HStack(spacing: 12) {
-            BuddyIconBadge(icon: action.icon, tint: action == .stopAll ? Buddy.coral : Buddy.accent, size: 30)
+            if action == .toggleCompanion {
+                // A tiny standing figure didn't read; BroBuddy's own face says "show or hide BroBuddy".
+                BuddyMascot(pose: .normal, size: 26, animated: false, portrait: true)
+                    .frame(width: 30, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 10.2, style: .continuous).fill(Buddy.accent.opacity(0.14)))
+                    .clipShape(RoundedRectangle(cornerRadius: 10.2, style: .continuous))
+                    .accessibilityHidden(true)
+            } else {
+                BuddyIconBadge(icon: action.icon, tint: action == .stopAll ? Buddy.coral : Buddy.accent, size: 30)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(action.title(vi: vi)).font(Buddy.text(13.5, .semibold)).foregroundStyle(Buddy.ink)
                 Text(action.detail(vi: vi)).font(Buddy.text(12)).foregroundStyle(Buddy.inkSoft)
@@ -144,28 +155,44 @@ struct ShortcutsSettingsCard: View {
         .onAppear { buddyAnnounce(notice.message(vi: vi)) }
         .id(notice.message(vi: vi))
     }
+}
 
-    private var comingSoonRow: some View {
-        HStack(spacing: 12) {
-            Group {
-                BuddyIconBadge(icon: "text.viewfinder", tint: Buddy.lilac, size: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(vi ? "Hỏi về thứ này" : "Ask about this").font(Buddy.text(13.5, .semibold)).foregroundStyle(Buddy.ink)
-                    Text(vi ? "Hỏi BroBuddy về thứ đang nằm dưới con trỏ." : "Ask BroBuddy about whatever is under your pointer.")
-                        .font(Buddy.text(12)).foregroundStyle(Buddy.inkSoft)
-                }
-            }
-            .opacity(0.6) // dimmed, not the pill: its words must stay readable
-            Spacer(minLength: 12)
-            // Contrast ≥ 6:1 in light and dark (lilac tint behind, deep/pale lilac ink).
-            Text(vi ? "Sắp có" : "Coming soon")
-                .font(Buddy.text(11.5, .bold)).foregroundStyle(Buddy.adaptive(0x5B2FC9, 0xE4DAFF))
-                .padding(.horizontal, 10).frame(height: 24)
-                .background(Capsule().fill(Buddy.adaptive(0xEDE5FE, 0x463D80)))
+/// "Option Space is also Raycast's. Try ctrl opt J": amber, friendly, one tap to switch.
+struct ShortcutClashChip: View {
+    let action: ShortcutAction
+    let clash: ShortcutClash.Clash
+    let vi: Bool
+    var pick: () -> Void = {}
+
+    static func message(_ clash: ShortcutClash.Clash, vi: Bool) -> String {
+        switch clash.kind {
+        case .system: return vi ? "macOS đã dùng phím này cho \(clash.owner)." : "macOS already uses this for \(clash.owner)."
+        case .app: return vi ? "\(clash.owner) cũng dùng phím này." : "\(clash.owner) also uses this."
         }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Buddy.sun)
+                .accessibilityHidden(true)
+            Text(Self.message(clash, vi: vi)).font(Buddy.text(12, .semibold)).foregroundStyle(Buddy.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            if let s = clash.suggestion, let label = ShortcutClash.letters[s.keyCode] {
+                Text(vi ? "Chọn phím khác:" : "Pick another:").font(Buddy.text(12, .semibold)).foregroundStyle(Buddy.ink)
+                Button(action: pick) {
+                    KeyCaps(combo: KeyCombo(keyCode: s.keyCode, modifiers: s.modifiers, key: label), small: true)
+                }
+                .buttonStyle(.plain)
+                .help(vi ? "Dùng phím này" : "Use this one")
+                .accessibilityLabel(vi ? "Dùng \(KeyCombo(keyCode: s.keyCode, modifiers: s.modifiers, key: label).spoken)"
+                                       : "Use \(KeyCombo(keyCode: s.keyCode, modifiers: s.modifiers, key: label).spoken)")
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Buddy.adaptive(0xFFF4DC, 0x5A3610)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Buddy.adaptive(0xF5C56B, 0xE0A03A), lineWidth: 1))
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isStaticText)
-        .accessibilityHint(vi ? "Chưa dùng được" : "Not available yet")
     }
 }
 
@@ -226,6 +253,38 @@ struct ShortcutRecorder: View {
                 onRecord(combo)
             }
             return nil
+        }
+    }
+}
+
+/// "Esc twice stops everything" and "pause when you type" need Input Monitoring; ask kindly, once visible.
+struct InputMonitoringHint: View {
+    let vi: Bool
+    @State private var allowed = UserInputWatcher.keyboardAllowed
+
+    var body: some View {
+        if !allowed {
+            HStack(alignment: .top, spacing: 12) {
+                BuddyMascot(pose: .normal, size: 30, animated: false, portrait: true).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(vi ? "Bấm esc hai lần để dừng mọi thứ" : "Press esc twice to stop everything")
+                        .font(Buddy.text(13, .semibold)).foregroundStyle(Buddy.ink)
+                    Text(vi ? "Để BroBuddy nghe được phím esc và biết khi bạn đang gõ, hãy bật BroBuddy trong Cài đặt › Quyền riêng tư › Theo dõi đầu vào. BroBuddy không lưu phím bạn gõ."
+                            : "So I can hear esc and notice when you're typing, turn BroBuddy on in Settings › Privacy › Input Monitoring. I never keep what you type.")
+                        .font(Buddy.text(12)).foregroundStyle(Buddy.inkSoft).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button(vi ? "Cho phép" : "Allow") {
+                    UserInputWatcher.requestKeyboard()
+                    NSWorkspace.shared.open(UserInputWatcher.inputMonitoringPane)
+                }
+                .buttonStyle(BuddySoftButtonStyle())
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Buddy.accentSoft))
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                allowed = UserInputWatcher.keyboardAllowed
+            }
         }
     }
 }

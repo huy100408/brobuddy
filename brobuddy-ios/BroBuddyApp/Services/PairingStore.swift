@@ -81,6 +81,9 @@ public enum PairingStore {
     /// Applies a saved, still-valid pairing onto in-memory settings. Returns true if applied.
     @discardableResult
     public static func applyIfValid(to settings: inout ServerConnectionSettings) -> Bool {
+        #if os(macOS)
+        return false  // the Mac hosts pairing and never joins; don't read the Keychain at launch
+        #endif
         guard isPairedValid() else { return false }
         let defaults = UserDefaults.standard
         let token = KeychainHelper.loadToken()
@@ -92,6 +95,9 @@ public enum PairingStore {
     }
 
     public static func isPairedValid() -> Bool {
+        #if os(macOS)
+        return false  // the Mac hosts pairing and never joins
+        #endif
         guard !KeychainHelper.loadToken().isEmpty else { return false }
         let expiry = UserDefaults.standard.double(forKey: expiryKey)
         guard expiry > 0 else { return false }

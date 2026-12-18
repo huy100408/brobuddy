@@ -429,12 +429,7 @@ final class CloudSession {
     }
 
     private static func loadStored(service: String, account: String) -> Stored? {
-        var q = query(service: service, account: account)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
+        guard let data = KeychainHelper.readData(query(service: service, account: account)) else { return nil }
         return try? JSONDecoder().decode(Stored.self, from: data)
     }
 

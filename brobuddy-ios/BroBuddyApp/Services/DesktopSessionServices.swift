@@ -10,11 +10,13 @@ final class DesktopSessionServices: ObservableObject {
     let speechRecognizer: SpeechRecognizerService
     let agentClient: AgentWebSocketClient
     lazy var companion = DesktopCompanion(client: agentClient)
+    lazy var guide = DesktopGuideSurfaces(agent: agentClient, companion: companion) { [weak self] in self?.stopEverything() }
     private var subscriptions: Set<AnyCancellable> = []
 
     func activate() {
         guard !OnboardingState.needsSetup() else { return }
         companion.start()
+        _ = guide // wave 2 surfaces listen from the first frame
         let agent = agentClient
         DesktopVoiceBridge.shared.attach(agent: agent, speech: speechRecognizer, audio: audioPlayer,
                                          send: { [weak agent] in agent?.sendCommand($0) })
@@ -36,8 +38,10 @@ final class DesktopSessionServices: ObservableObject {
             buddyAnnounce(shown ? (self.vi ? "BroBuddy đã quay lại" : "BroBuddy is back")
                                 : (self.vi ? "Đã ẩn BroBuddy" : "BroBuddy is hidden"))
         }, {})
+        shortcuts.handlers[.askAboutThis] = ({ [weak self] in self?.guide.askAboutThis() }, {})
         shortcuts.setLive(.stopAll, true)
         shortcuts.setLive(.toggleCompanion, true)
+        shortcuts.setLive(.askAboutThis, true)
         let look = ScreenLookIndicator.shared
         agentClient.onStopAll = { [weak self] _ in self?.stopEverything(fromServer: true) }
         agentClient.onScreenCapture = { $0 ? look.start($1) : look.end($1) }
@@ -61,7 +65,7 @@ final class DesktopSessionServices: ObservableObject {
                 speech.stopAllListening()
             },
             stopSpeech: { agent.silenceForStop() },
-            hideOverlays: { PointerOverlayController.shared.hide() },
+            hideOverlays: { [guide] in PointerOverlayController.shared.hide(); guide.stopEverythingLocal() },
             idleCompanion: { companion.stopEverything() },
             denyApprovals: { agent.closeApprovalsAsDenied() },
             notifyServer: { agent.sendStopAll() },

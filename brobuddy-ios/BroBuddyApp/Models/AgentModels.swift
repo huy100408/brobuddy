@@ -159,9 +159,18 @@ public struct OutboundAgentPacket: Codable, Equatable, Sendable {
     public var attachments: [FileAttachment]?
     /// Chat thread id; the server keeps a separate assistant memory per chat.
     public var conversationId: String?
+    /// Wave 2 (Mac only): "act" | "preview" | "guide" for this one command. Nil is omitted.
+    public var mode: String?
+    /// Wave 3 (Mac app only): files the user dropped, read locally by the server with page numbers.
+    public var documents: [DocumentRef]?
+
+    public struct DocumentRef: Codable, Equatable, Sendable {
+        public let path: String
+        public init(path: String) { self.path = path }
+    }
 
     enum CodingKeys: String, CodingKey {
-        case type, text, language
+        case type, text, language, mode, documents
         case requestId = "request_id"
         case decision
         case secretValue = "secret_value"

@@ -33,7 +33,9 @@ enum Buddy {
     static let ink = adaptive(0x0B1221, 0xF1F5FF)
     static let inkSoft = adaptive(0x47536C, 0xB9C5E0)
     /// Section labels and meta text: >= 4.5:1 on the canvas in both themes.
-    static let inkFaint = adaptive(0x5E6A86, 0xA6B3D2)
+    static let inkFaint = adaptive(0x535F7B, 0xB4C0DC)
+    /// Hints and helper lines on floating cards (blur over any wallpaper): a step stronger than inkFaint.
+    static let inkHint = adaptive(0x47536C, 0xC8D4EA)
     static let line = adaptive(0xD6E2F4, 0x4A5C8C)
     static var accentSoft: Color { accent.opacity(0.14) }
     /// Accent-coloured small text: the AA shade by day; at twilight the deep shade is unreadable on navy,

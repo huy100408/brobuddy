@@ -9,12 +9,20 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from brobuddy_core.instant_commands import parse_instant
+
 
 @dataclass
 class LocalAction:
     tool: str
     args: dict[str, Any] = field(default_factory=dict)
     intent: str = "Checking your Mac"
+    # Instant commands (instant_commands.py): quiet, repeatable with "again", dynamic arguments.
+    silent: bool = False      # a finished result is shown, not spoken
+    repeat: bool = False      # "again" / "a little more" may repeat it
+    dynamic: str = ""         # "pointer": x/y are filled in from the pointer right before it runs
+    done: str = ""            # result sentence, English
+    done_vi: str = ""         # result sentence, Vietnamese
 
 
 APPS = {
@@ -159,11 +167,34 @@ def identity_reply(command: str, language: str) -> str | None:
     return _IDENTITY_VI if language == "vi" else _IDENTITY_EN
 
 
+def reminder_action(text: str, now=None) -> LocalAction | None:
+    """'remind me to drink water in 20 minutes' / 'nhắc tôi nộp bài lúc 8 giờ tối' -> create_reminder.
+    Anything without a clear task and time (or already past) goes to the model instead."""
+    from datetime import datetime
+    from brobuddy_core.reminder_time import confirmation, local_zone, parse_reminder
+    now = now or datetime.now(local_zone())
+    parsed = parse_reminder(text, now)
+    if parsed.error or parsed.due is None:
+        return None
+    args = {"text": parsed.task, "when": parsed.due.isoformat(), "language": parsed.language}
+    if parsed.repeat is not None:
+        args["repeat"] = parsed.repeat.to_dict()
+    return LocalAction("create_reminder", args, "Setting a reminder",
+                       done=confirmation(parsed, now, vi=False), done_vi=confirmation(parsed, now, vi=True))
+
+
 def plan_local(command: str, *, extended: bool = True) -> list[LocalAction] | None:
     text = re.sub(_WAKE_PREFIX, "", command.strip().replace("’", "'"), flags=re.I)
     text = re.sub(r"^please\s+", "", text, flags=re.I)
     text = re.sub(r"(?:,?\s+(?:please|sir))[.!?]*$", "", text, flags=re.I)
     # Preserve quoted typing exactly, including punctuation and the word 'then'.
+    instant = parse_instant(text)
+    if instant:
+        return instant
+    # Reminders before the "and/then" splitter: "remind me to eat and sleep at 9" is one reminder.
+    reminder = reminder_action(text)
+    if reminder:
+        return [reminder]
     single = _one(text, extended)
     if single:
         return [single]
@@ -172,8 +203,11 @@ def plan_local(command: str, *, extended: bool = True) -> list[LocalAction] | No
     parts = re.split(r"[, ]*\s+(?:and then|then|and)\s+|\s*;\s*", text, flags=re.I)
     if not 1 < len(parts) <= 6:
         return None
-    actions = [_one(part, extended) for part in parts]
-    return actions if all(actions) else None
+    planned = [parse_instant(part) or ([one] if (one := _one(part, extended)) else None) for part in parts]
+    if not all(planned):
+        return None
+    actions = [a for group in planned for a in group]
+    return actions if len(actions) <= 6 else None
 
 
 _VI_WEEKDAYS = ("thứ hai", "thứ ba", "thứ tư", "thứ năm", "thứ sáu", "thứ bảy", "chủ nhật")
@@ -184,6 +218,8 @@ _VI_BATTERY = {"charging": "đang sạc", "fully charged": "đã sạc đầy", 
 def _summarize_vi(action: LocalAction, result: Any, name: str) -> str:
     """Vietnamese local replies; the speech layer reads the numbers out as words."""
     tool = action.tool
+    if action.done_vi:
+        return f"{action.done_vi}, {name}." if name else f"{action.done_vi}."
     if tool == "get_date_time":
         from datetime import datetime
         now = datetime.fromisoformat(result.get("iso") or result["local"].replace(" ", "T"))
@@ -237,6 +273,8 @@ def summarize(action: LocalAction, result: Any, honorific: str = "Sir", language
         return _summarize_vi(action, result, (honorific or "").strip())
     honorific = (honorific or "").strip() or "Sir"
     tool = action.tool
+    if action.done:
+        return f"{action.done}, {honorific}."
     if tool == "get_date_time":
         return f"The Mac's local time is {result['local']}, {honorific}."
     if tool == "get_battery_status":

@@ -11,6 +11,8 @@ struct TodayScreen: View {
     let recent: [FeatureActivity]
     let jump: (TodayJump) -> Void
     var now = Date()
+    /// Wave 3: BroBuddy's own reminders (nil hides the section).
+    var reminders: RemindersModel? = nil
 
     private var hour: Int { Calendar.current.component(.hour, from: now) }
     private var night: Bool { hour < 6 || hour >= 22 }
@@ -50,7 +52,9 @@ struct TodayScreen: View {
                 shortcut(.record, "record.circle", c.t("Record macro", "Ghi macro"))
                 shortcut(.screen, "display", c.t("See my Mac screen", "Xem màn hình Mac"))
             }
-            FeatureColumns(compact: compact, thirds: true) {
+            if let reminders { TodayRemindersPanel(c: c, model: reminders, now: now) }
+            // Natural height: an empty card stays a compact strip instead of stretching to the window.
+            FeatureColumns(compact: compact, thirds: true, fill: false) {
                 approvals
                 activity
             }
@@ -78,27 +82,39 @@ struct TodayScreen: View {
         }.buttonStyle(.plain).accessibilityLabel(title)
     }
 
+    /// Small cute empty state: a tinted badge and one line, no big mascot (the header already has BroBuddy).
+    private func emptyLine(_ icon: String, _ tint: Color, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 12) {
+            BuddyIconBadge(icon: icon, tint: tint, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title).font(Buddy.text(14, .bold))
+                Text(verbatim: detail).featureNote().fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     private var approvals: some View {
         FeaturePanel(title: c.t("Approvals", "Yêu cầu duyệt"), icon: "hand.raised") {
-            if connected {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(String(pending)).font(Buddy.display(56)).foregroundStyle(pending == 0 ? Buddy.mint : Buddy.accentInk)
+            if !connected {
+                emptyLine("wifi.slash", Buddy.coral, c.t("Offline", "Ngoại tuyến"), c.t("Reconnect to check requests.", "Kết nối lại để xem yêu cầu."))
+            } else if pending == 0 {
+                emptyLine("checkmark.seal.fill", Buddy.mint, c.t("All caught up", "Xong hết rồi"),
+                          c.t("Nothing needs your OK.", "Không có gì cần bạn duyệt."))
+            } else {
+                HStack(alignment: .lastTextBaseline, spacing: 10) {
+                    Text(String(pending)).font(Buddy.display(44)).foregroundStyle(Buddy.accentInk)
                     Text(c.t("pending", "đang chờ")).font(Buddy.display(17, .semibold))
                 }.accessibilityElement(children: .combine)
-                if pending > 0 {
-                    Text(c.t("Check what BroBuddy is asking to do.", "Xem BroBuddy đang xin phép làm gì nhé.")).featureNote()
-                    Button { jump(.approvals) } label: {
-                        Label(c.t("Review requests", "Xem yêu cầu"), systemImage: "arrow.right")
-                    }.buttonStyle(FeatureActionStyle(primary: true))
-                    Spacer(minLength: 0)
-                    Divider()
-                    Label(c.t("BroBuddy always asks before anything risky.", "BroBuddy luôn hỏi trước khi làm việc rủi ro."),
-                          systemImage: "checkmark.shield").featureNote()
-                } else {
-                    FeatureNotice(message: c.t("All caught up. Nothing needs your OK.", "Xong hết rồi. Không có gì cần bạn duyệt."), pose: .success)
-                    Spacer(minLength: 0)
-                }
-            } else { FeatureNotice(message: c.t("Reconnect to check requests.", "Kết nối lại để xem yêu cầu."), pose: .tired) }
+                Text(c.t("Check what BroBuddy is asking to do.", "Xem BroBuddy đang xin phép làm gì nhé.")).featureNote()
+                Button { jump(.approvals) } label: {
+                    Label(c.t("Review requests", "Xem yêu cầu"), systemImage: "arrow.right")
+                }.buttonStyle(FeatureActionStyle(primary: true))
+                Divider()
+                Label(c.t("BroBuddy always asks before anything risky.", "BroBuddy luôn hỏi trước khi làm việc rủi ro."),
+                      systemImage: "checkmark.shield").featureNote()
+            }
         }
     }
 
@@ -114,8 +130,8 @@ struct TodayScreen: View {
         let rows = Array(recent.prefix(6))
         return FeaturePanel(title: c.t("Recent activity", "Hoạt động gần đây"), icon: "clock", spacing: 10) {
             if rows.isEmpty {
-                FeatureNotice(message: c.t("Ask a question or run a macro to start your list.",
-                                           "Thử hỏi một câu hoặc chạy macro để bắt đầu nhé."))
+                emptyLine("sparkles", Buddy.lilac, c.t("Nothing yet", "Chưa có gì"),
+                          c.t("Ask a question or run a macro to start your list.", "Thử hỏi một câu hoặc chạy macro để bắt đầu nhé."))
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                 let style = kindStyle(entry.kind)

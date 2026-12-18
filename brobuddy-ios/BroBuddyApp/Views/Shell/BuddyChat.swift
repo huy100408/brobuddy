@@ -27,13 +27,34 @@ struct BuddyChatList: View {
 
     private var busy: Bool { mood == .thinking || mood == .acting }
 
+    /// Reading cards by file name (page counts for the user's chips) and, per reply, the document it
+    /// answers about (the latest card before it), so "(p. 2)" can open that file.
+    private var documentContext: (cards: [String: DocumentCard], about: [UUID: String]) {
+        var cards: [String: DocumentCard] = [:], about: [UUID: String] = [:], current: String?
+        for item in items {
+            if item.kind == .userCommand {
+                // Saved chats keep only the text, so the user's 📎 line still says which document it was.
+                if let doc = ChatAttachmentText.document(item.detail) { current = doc }
+            } else if item.kind == .systemStatus, item.title == DocumentCard.feedTitle,
+               let card = DocumentCard.decode(item.hudPayload?.data(using: .utf8)), !card.refused {
+                cards[card.name] = card
+                current = card.name
+            } else if item.kind == .brobuddyVoice, let current {
+                about[item.id] = current
+            }
+        }
+        return (cards, about)
+    }
+
     var body: some View {
+        let docs = documentContext
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(visible) { item in
                         BuddyMessageRow(item: item, vi: vi, screenClient: screenClient, agentClient: agentClient,
-                                        settings: settings, audioPlayer: audioPlayer, onZoom: onZoom)
+                                        settings: settings, audioPlayer: audioPlayer, onZoom: onZoom,
+                                        documents: docs.cards, citesDocument: docs.about[item.id])
                             .id(item.id)
                     }
                     if busy && showTyping {
@@ -68,20 +89,30 @@ struct BuddyMessageRow: View {
     let settings: ServerConnectionSettings
     let audioPlayer: AudioPlayerService
     var onZoom: (URL, String) -> Void
+    /// Reading cards by name (for page counts on the user's file chips).
+    var documents: [String: DocumentCard] = [:]
+    /// The document this reply answers about: "(p. N)" turns into page chips.
+    var citesDocument: String? = nil
 
     var body: some View {
         switch item.kind {
         case .userCommand:
+            let line = ChatAttachmentText.split(item.detail)
             HStack {
                 Spacer(minLength: 120)
                 BuddySpeechBubble(tail: .trailing, fill: Buddy.accentStrong, stroke: .clear) {
-                    Text(item.detail.trimmingCharacters(in: .whitespacesAndNewlines))
-                        .font(Buddy.text(14.5, .medium))
-                        .foregroundStyle(.white)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !line.text.isEmpty {
+                            Text(verbatim: line.text)
+                                .font(Buddy.text(14.5, .medium))
+                                .foregroundStyle(.white)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        ForEach(line.files, id: \.self) { fileChip($0) }
+                    }
                 }
-                .contextMenu { copyButton(item.detail) }
+                .contextMenu { copyButton(line.text.isEmpty ? item.detail : line.text) }
                 // The tail pokes out 6 pt; inset so the bubble edge lines up with the composer.
                 .padding(.trailing, 6)
             }
@@ -89,7 +120,8 @@ struct BuddyMessageRow: View {
             assistant(pose: .normal) {
                 BuddySpeechBubble(tail: .leading) {
                     // Raw markdown: SpeechMarkup.strip is for TTS and collapses newlines and **bold**.
-                    BuddyRichText(text: item.detail.trimmingCharacters(in: .whitespacesAndNewlines))
+                    BuddyRichText(text: item.detail.trimmingCharacters(in: .whitespacesAndNewlines),
+                                  citesDocument: citesDocument, vi: vi)
                 }
                 .contextMenu {
                     copyButton(SpeechMarkup.strip(item.detail))
@@ -115,6 +147,10 @@ struct BuddyMessageRow: View {
             .background(Capsule().fill(Buddy.coral.opacity(0.10)))
             .overlay(Capsule().strokeBorder(Buddy.coral.opacity(0.35), lineWidth: 1))
             .frame(maxWidth: .infinity)
+        case .systemStatus where item.title == DocumentCard.feedTitle:
+            if let card = DocumentCard.decode(item.hudPayload?.data(using: .utf8)) {
+                assistant(pose: nil) { DocumentReadingCardView(card: card, vi: vi) }
+            }
         case .systemStatus:
             Text(item.detail.isEmpty ? item.title : item.detail)
                 .font(Buddy.mono(11)).foregroundStyle(Buddy.inkFaint)
@@ -129,6 +165,29 @@ struct BuddyMessageRow: View {
                 }
             }
         }
+    }
+
+    /// A file the user attached, inside their bubble: icon, name, page count once BroBuddy read it.
+    private func fileChip(_ name: String) -> some View {
+        let picture = DocumentDrop.imageExtensions.contains((name as NSString).pathExtension.lowercased())
+        let card = documents[name]
+        let icon = picture ? "photo.fill" : (card?.icon ?? DocumentCard(status: "reading", name: name,
+                                                                         kind: (name as NSString).pathExtension.lowercased()).icon)
+        return HStack(spacing: 9) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Buddy.accentStrong)
+                .frame(width: 30, height: 34)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: name.count > 36 ? String(name.prefix(22)) + "…" + String(name.suffix(12)) : name)
+                    .font(Buddy.text(13, .bold)).foregroundStyle(.white).lineLimit(1)
+                if let card { Text(verbatim: card.detail(vi: vi)).font(Buddy.text(11.5, .semibold)).foregroundStyle(.white) }
+            }
+        }
+        .padding(.leading, 5).padding(.trailing, 12).padding(.vertical, 5)
+        .fixedSize() // hugs the name; long names are shortened above
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.16)))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel((vi ? "Tệp đính kèm: " : "Attached: ") + name)
     }
 
     /// Left column with the mini mascot (nil keeps the indent without a face).
@@ -160,6 +219,9 @@ struct BuddyMessageRow: View {
 /// Markdown-ish reply: prose with inline styles, simple headings/bullets, code blocks, images.
 struct BuddyRichText: View {
     let text: String
+    /// Set when the reply is about a dropped document: "(p. 2)" becomes a link and a chip that opens that page.
+    var citesDocument: String? = nil
+    var vi = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -186,8 +248,16 @@ struct BuddyRichText: View {
                     .accessibilityLabel(alt)
                 }
             }
+            if let citesDocument, !DocumentCitation.pages(text).isEmpty {
+                CitationChips(document: citesDocument, pages: DocumentCitation.pages(text), vi: vi).padding(.top, 2)
+            }
         }
         .textSelection(.enabled)
+        .environment(\.openURL, OpenURLAction { url in
+            guard let page = DocumentCitation.page(from: url) else { return .systemAction }
+            if let citesDocument { DocumentLibrary.open(citesDocument, page: page) }
+            return .handled
+        })
     }
 
     @ViewBuilder
@@ -212,8 +282,42 @@ struct BuddyRichText: View {
     }
 
     private func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+        let styled = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(s)
+        guard let citesDocument else { return styled }
+        return DocumentCitation.inline(in: styled, linked: DocumentLibrary.known[citesDocument] != nil)
+    }
+}
+
+/// "📄 Biology essay.pdf  [p. 2] [p. 5] …" under an answer: tap a page to open the document there.
+struct CitationChips: View {
+    let document: String
+    let pages: [Int]
+    let vi: Bool
+
+    var body: some View {
+        let openable = DocumentLibrary.known[document] != nil
+        HStack(spacing: 6) {
+            Image(systemName: "doc.text.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Buddy.accentInk)
+                .accessibilityHidden(true)
+            Text(verbatim: (document as NSString).deletingPathExtension).font(Buddy.text(11.5, .semibold))
+                .foregroundStyle(Buddy.inkSoft).lineLimit(1).truncationMode(.middle)
+            ForEach(pages.prefix(8), id: \.self) { page in
+                Button { DocumentLibrary.open(document, page: page) } label: {
+                    Text(verbatim: (vi ? "tr. " : "p. ") + String(page)).font(Buddy.text(11.5, .bold)).lineLimit(1).fixedSize()
+                        .foregroundStyle(Buddy.accentInk)
+                        .padding(.horizontal, 8).frame(height: 22)
+                        .background(Capsule().fill(Buddy.accent.opacity(0.13)))
+                        .overlay(Capsule().strokeBorder(Buddy.accent.opacity(0.35), lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(BuddyPressStyle())
+                .disabled(!openable)
+                .help(openable ? (vi ? "Mở trang \(page)" : "Open page \(page)")
+                               : (vi ? "Thả lại tệp để mở trang này" : "Drop the file again to open this page"))
+                .accessibilityLabel(vi ? "Mở trang \(page) của \(document)" : "Open page \(page) of \(document)")
+            }
+        }
     }
 }
 

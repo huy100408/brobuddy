@@ -11,6 +11,8 @@ final class GlobalHotkeyManager {
 
     /// (hotkey id, pressed). Auto-repeat presses are dropped; every press gets one release.
     var onEvent: ((UInt32, Bool) -> Void)?
+    /// Ids handled here instead of `onEvent` (the walkthrough/preview card's plain Esc).
+    var onPress: [UInt32: () -> Void] = [:]
 
     private var refs: [UInt32: EventHotKeyRef] = [:]
     private var down: Set<UInt32> = []
@@ -68,6 +70,7 @@ final class GlobalHotkeyManager {
         } else {
             guard down.remove(id) != nil else { return }
         }
+        if let h = onPress[id] { if pressed { h() }; return }
         onEvent?(id, pressed)
     }
 }

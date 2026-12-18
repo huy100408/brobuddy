@@ -11,6 +11,7 @@ import re
 import sys
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
+from brobuddy_core.instant_commands import note_executed, prepare_action
 from brobuddy_core.local_commands import LocalAction, identity_reply, plan_local, summarize
 from brobuddy_core.config import BroBuddyCoreConfig
 from brobuddy_core.events import (
@@ -27,6 +28,9 @@ from brobuddy_core.events import (
 )
 from brobuddy_core.i18n import (UserNameRequired, build_system_prompt, normalize_language,
                               require_user_name, vietnamese_address)
+from brobuddy_core.guide import modes as _modes
+from brobuddy_core.guide.runtime import CLICK_NO_CHANGE as _CLICK_NO_CHANGE, CLICK_TOOLS as _CLICK_TOOLS, GUIDE_PROMPT
+from brobuddy_core.guide.runtime import GuideRuntime, tool_allowed_in_schema
 from brobuddy_core.memory import memory_prompt
 from brobuddy_core.screen import ScreenVisionPipeline
 from brobuddy_core.security import shield
@@ -137,6 +141,9 @@ class BroBuddyAgent:
         set_pointer_publisher(lambda payload: self.event_bus.publish(PointerEvent.from_payload(payload)))
         from brobuddy_core.screen_events import set_screen_event_bus
         set_screen_event_bus(event_bus)  # "looking at your screen" indicator
+        # Wave 2 guide: walkthroughs, guide tools. The screen watcher is set by the server on macOS.
+        self.screen_watcher: Optional[Any] = None
+        self.guide = GuideRuntime(self)
 
     async def _publish(self, event) -> None:
         """Attach run correlation metadata without changing client event names."""
@@ -177,7 +184,7 @@ class BroBuddyAgent:
         from brobuddy_core.tools.composio_tools import is_configured
         name = (lambda t: t["name"]) if protocol == "anthropic" else (lambda t: t["function"]["name"])
         composio_enabled = is_configured()
-        return [t for t in schemas if (allowed is None or name(t) in allowed)
+        return [t for t in schemas if (allowed is None or name(t) in allowed) and tool_allowed_in_schema(name(t))
                 and (self._route is not None or name(t) not in ROUTER_CONTROLS)
                 and (not name(t).startswith("composio_") or composio_enabled)]
 
@@ -197,13 +204,16 @@ class BroBuddyAgent:
         self._previous_tiers.pop(conversation_id, None)
 
     async def execute_task(self, user_command: str, language: Optional[str] = None,
-                           conversation_id: str = "") -> str:
-        """Serialize task history and discard incomplete turns on failure/cancellation."""
+                           conversation_id: str = "", mode: Optional[str] = None) -> str:
+        """Serialize task history and discard incomplete turns on failure/cancellation.
+        ``mode`` (act/guide/preview) overrides the chat's mode for this command only."""
         me = asyncio.current_task()
         if me is not None:
             self._running_tasks.add(me)
+        run_mode = _modes.normalize(mode) or _modes.STORE.get(conversation_id)
         try:
-            return await self._execute_task_serialized(user_command, language, conversation_id)
+            with _modes.run_mode(run_mode):  # the gatekeeper enforces it for every tool of this run
+                return await self._execute_task_serialized(user_command, language, conversation_id)
         finally:
             if me is not None:
                 self._running_tasks.discard(me)
@@ -217,6 +227,7 @@ class BroBuddyAgent:
             self._run_conversation_id = conversation_id
             self._run_iteration = 0
             shield_token = shield.begin_run(self._run_id)
+            _modes.STORE.active = _modes.current_mode()
             from brobuddy_core.ambient import seed_action_taint
             seed_action_taint()
             reason = "completed"
@@ -239,6 +250,8 @@ class BroBuddyAgent:
                 raise
             finally:
                 shield.end_run(shield_token)
+                _modes.STORE.active = None
+                await self.guide.end_run(self._run_id)
                 await self._publish(RunFinishedEvent(reason=reason, error=error_text))
                 if self._route and reason == "completed":
                     self._previous_tiers[conversation_id] = self._route.tier
@@ -425,7 +438,7 @@ class BroBuddyAgent:
             "personal files, screens, reminders or passwords. If a request needs more, say Safe Mode blocks it "
             "and that it can be turned off in Settings."
             if getattr(self.config, "safe_mode", False) else ""
-        )
+        ) + (GUIDE_PROMPT if _modes.current_mode() == _modes.GUIDE else "")
         # Saved facts go in as untrusted user data; skipped when memory tools are off (Safe Mode).
         system_prompt += memory_prompt(user_command, active_language, self._allowed_tools(),
                                        frozenset(t.name for t in self.tools.list_tools()))
@@ -564,12 +577,16 @@ class BroBuddyAgent:
                                     )
                                 )
                             extra = {"on_chunk": _stream_chunk}
+                        mark = await self.guide.before_click(self._run_id) if tool_name in _CLICK_TOOLS else None
                         result = await self._execute_with_progress(tool_name, final_args, active_language, extra=extra)
-                        tool_result_str = json.dumps(result) if not isinstance(result, str) else result
                         is_error = isinstance(result, dict) and (
                             result.get("ok") is False or result.get("status") in ("error", "timeout", "failed")
                             or (isinstance(result.get("exit_code"), int) and result["exit_code"] != 0)
                         )
+                        if (mark is not None and not is_error and isinstance(result, dict)
+                                and result.get("status") not in ("cancelled",) and not await self.guide.click_changed(mark)):
+                            result = {**result, "note": _CLICK_NO_CHANGE}  # tell the planner before its next call
+                        tool_result_str = json.dumps(result) if not isinstance(result, str) else result
                     except Exception as e:
                         tool_result_str = f"TOOL ERROR: {e}"
                         is_error = True
@@ -660,10 +677,16 @@ class BroBuddyAgent:
         for index, action in enumerate(actions, 1):
             call_id = f"local_{index}"
             await self._publish(AgentStatusEvent(status="acting", detail=f"Local step {index}/{len(actions)}: {action.intent}"))
-            await self._publish(ToolCallEvent(call_id=call_id, tool_name=action.tool, args=action.args))
-            approved, reason, args = await self.gatekeeper.verify_action(action.tool, action.args)
+            try:
+                action_args = await prepare_action(action)  # instant "click": the pointer's position right now
+            except Exception as error:
+                await self._publish(ToolResultEvent(call_id=call_id, tool_name=action.tool, result=str(error), is_error=True))
+                raise RuntimeError(str(error)) from None
+            await self._publish(ToolCallEvent(call_id=call_id, tool_name=action.tool, args=action_args))
+            approved, reason, args = await self.gatekeeper.verify_action(action.tool, action_args)
             if not approved:
-                error = f"The local action was denied. No further steps were run, {address}."
+                error = (reason if _modes.current_mode() != _modes.ACT and reason
+                         else f"The local action was denied. No further steps were run, {address}.")
                 await self._publish(ToolResultEvent(call_id=call_id, tool_name=action.tool, result=error, is_error=True))
                 raise RuntimeError(error)
             try:
@@ -681,7 +704,9 @@ class BroBuddyAgent:
                 await self._publish(ToolResultEvent(call_id=call_id, tool_name=action.tool, result=str(error), is_error=True))
                 raise RuntimeError(f"Local step {index} did not finish. No further steps were run. {error}") from None
             summaries.append(summary)
-            await self._say(summary, language)
+            note_executed(action)  # "again" / "a little more" repeat the last repeatable instant action
+            if not action.silent:
+                await self._say(summary, language)
         answer = " ".join(summaries)
         await self._publish(AgentStatusEvent(status="idle"))
         return answer
@@ -777,15 +802,16 @@ class BroBuddyAgent:
         return await client.generate_stream(messages=messages, system=prompt, tools=tools,
                                             on_text=stream.feed, on_tool=stream.tool_started)
 
+    def _configured_provider(self):
+        if self.provider_factory is not None:
+            return self.provider_factory()
+        cfg = self.config.bridge
+        return ProviderClient(cfg.base_url, cfg.format, cfg.model, timeout=cfg.timeout_seconds)
+
     async def _call_bridge(self, messages: List[Dict[str, Any]], system_prompt: Optional[str] = None) -> Dict[str, Any]:
         """Send chat/messages request to the provider client or the configured endpoint."""
         prompt = system_prompt or BROBUDDY_SYSTEM_PROMPT
-
-        def configured_provider():
-            if self.provider_factory is not None:
-                return self.provider_factory()
-            cfg = self.config.bridge
-            return ProviderClient(cfg.base_url, cfg.format, cfg.model, timeout=cfg.timeout_seconds)
+        configured_provider = self._configured_provider
 
         if self._route:
             async def invoke(client):

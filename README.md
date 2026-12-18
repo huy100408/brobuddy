@@ -21,6 +21,10 @@
   <img alt="macOS 13.3+ (Apple silicon) and Windows 10/11" src="https://img.shields.io/badge/macOS%2013.3%2B%20%7C%20Windows%2010%2F11-lightgrey.svg">
 </p>
 
+<p align="center">
+  <img src="docs/assets/brobuddy-hero.gif" width="640" alt="BroBuddy stands beside an Export Poster dialog, circles the Export button in blue and points at it with a Click Export label. The cursor comes in and clicks it, the button turns to Done with a burst of sparkles, and BroBuddy cheers, swooshes off and swoops back to point again.">
+</p>
+
 ---
 
 ## What is BroBuddy?

@@ -100,15 +100,18 @@ async def test_router(request: Request):
     settings = _settings(request)
     payload = await _payload(request)
     tier, provider, model = payload.get("tier"), payload.get("provider"), payload.get("model")
+    say_hi = payload.pop("say_hi", False)
     by_tier = set(payload) == {"tier"} and isinstance(tier, str) and tier in settings.tiers
     by_provider = (set(payload) <= {"provider", "model"} and "provider" in payload and isinstance(provider, str)
                    and (provider in K.KINDS or provider == K.AUTO) and (model is None or isinstance(model, str)))
+    if not isinstance(say_hi, bool):
+        raise HTTPException(422, "say_hi must be true or false.")
     if not (by_tier or by_provider):
         raise HTTPException(422, "Select one saved model tier, or one provider.")
     try:
         if by_tier:
-            return await settings.run_test(tier=tier)
-        return await settings.run_test(provider=provider, model=model)
+            return await settings.run_test(tier=tier, say_hi=say_hi)
+        return await settings.run_test(provider=provider, model=model, say_hi=say_hi)
     except SettingsError as exc:
         raise HTTPException(exc.status, str(exc)) from None
     except ValueError:

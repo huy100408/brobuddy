@@ -62,16 +62,21 @@ struct MenuBarView: View {
             hint
 
             Button { bridge.toggleTalk() } label: {
-                Label(bridge.isTalking ? (vi ? "Dừng và gửi" : "Stop and send") : (vi ? "Nói chuyện" : "Talk"),
-                      systemImage: bridge.isTalking ? "paperplane.fill" : "mic.fill")
-                    .font(Buddy.text(13.5, .bold)).foregroundStyle(.white)
+                Label(bridge.isTalking ? (vi ? "Dừng và gửi" : "Stop and send")
+                      : !bridge.isAttached ? (vi ? "Đang chuẩn bị…" : "Getting ready…") : (vi ? "Nói chuyện" : "Talk"),
+                      systemImage: bridge.isTalking ? "paperplane.fill" : bridge.isAttached ? "mic.fill" : "hourglass")
+                    .font(Buddy.text(13.5, .bold)).foregroundStyle(bridge.isAttached ? Color.white : Buddy.accentInk)
                     .frame(maxWidth: .infinity).frame(height: 38)
-                    .background(Capsule().fill(Buddy.accentStrong).shadow(color: Buddy.accent.opacity(0.3), radius: 8, y: 3))
+                    // Not ready yet: a calm outlined pill with readable words, not white on washed-out blue.
+                    .background(Capsule().fill(bridge.isAttached ? AnyShapeStyle(Buddy.accentStrong) : AnyShapeStyle(Buddy.accentSoft))
+                        .shadow(color: bridge.isAttached ? Buddy.accent.opacity(0.3) : .clear, radius: 8, y: 3))
+                    .overlay(Capsule().strokeBorder(bridge.isAttached ? Color.clear : Buddy.line, lineWidth: 1))
                     .contentShape(Capsule())
             }
             .buttonStyle(BuddyPressStyle())
             .disabled(!bridge.isAttached)
-            .opacity(bridge.isAttached ? 1 : 0.45)
+
+            GuideModeRow(vi: vi, stacked: true)
 
             VStack(spacing: 2) {
                 MenuRow(title: vi ? "Mở BroBuddy" : "Open BroBuddy", icon: "macwindow") {
@@ -102,15 +107,16 @@ struct MenuBarView: View {
 
     @ViewBuilder private var hint: some View {
         let (text, warn): (String, Bool) = {
-            if !bridge.isAttached { return (vi ? "Đang khởi động giọng nói. Phím tắt vẫn dùng được khi đóng cửa sổ." : "Voice is warming up. The hotkey keeps working when the window is closed.", false) }
+            // Status line above already says it's warming up; the hint only adds what's new.
+            if !bridge.isAttached { return (vi ? "Phím tắt vẫn chạy khi đóng cửa sổ." : "The hotkey works with the window closed.", false) }
             if bridge.hotkeyPaused { return (vi ? "Phím nói chuyện đang tạm tắt." : "Talk hotkey is paused.", false) }
             if shortcuts.unavailable.contains(.pushToTalk) { return (vi ? "Một ứng dụng khác đang dùng \(talkKey)." : "Another app is using \(talkKey).", true) }
             return (vi ? "Giữ \(talkKey) ở bất kỳ đâu để nói chuyện." : "Hold \(talkKey) in any app to talk.", false)
         }()
-        Label { Text(text) } icon: { Image(systemName: warn ? "exclamationmark.circle.fill" : bridge.isAttached ? "mic" : "hourglass") }
+        Label { Text(text) } icon: { Image(systemName: warn ? "exclamationmark.circle.fill" : bridge.isAttached ? "mic" : "keyboard") }
             .font(Buddy.text(11.5, .medium))
-            .foregroundStyle(warn ? Buddy.sun : Buddy.inkFaint)
-            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(warn ? Buddy.sun : Buddy.inkSoft)
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -162,8 +168,12 @@ struct StopRowStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return configuration.label
             .padding(.horizontal, 12).frame(height: 36)
-            .background(shape.fill(tint.opacity(pressed ? 0.32 : hovering || stopped ? 0.2 : 0.12)))
-            .overlay(shape.strokeBorder(tint.opacity(pressed ? 0.8 : hovering ? 0.6 : 0.35), lineWidth: hovering || pressed ? 1.5 : 1))
+            // A clean card with a coral edge: a tint wash over the sky gradient turned muddy mauve.
+            .background(ZStack {
+                shape.fill(stopped ? Buddy.surface : Buddy.adaptive(0xFFF1F1, 0x2A3760))
+                shape.fill(tint.opacity(pressed ? 0.22 : hovering || stopped ? 0.12 : 0))
+            })
+            .overlay(shape.strokeBorder(tint.opacity(pressed ? 0.9 : hovering ? 0.75 : 0.55), lineWidth: hovering || pressed ? 1.5 : 1))
             .shadow(color: tint.opacity(hovering && !pressed ? 0.25 : 0), radius: 6, y: 2)
             .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .strokeBorder(Buddy.accent, lineWidth: 2.5).padding(-3).opacity(focused ? 1 : 0))

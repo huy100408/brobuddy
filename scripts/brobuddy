@@ -176,6 +176,17 @@ install_cli() {
   done
 }
 
+# 0 when $1 is a valid, Developer ID-signed BroBuddy.app (release builds ship one).
+# Capture first, then grep: a grep -q pipe under pipefail can SIGPIPE codesign.
+signed_app_ok() {
+  local info
+  codesign --verify --deep --strict "$1" >/dev/null 2>&1 || return 1
+  info="$(codesign -dv --verbose=2 "$1" 2>&1)" || return 1
+  grep -q "^Identifier=${BUNDLE_ID}$" <<<"${info}" \
+    && grep -q "^Authority=Developer ID Application: " <<<"${info}" \
+    && grep -q "^TeamIdentifier=[A-Z0-9]\{10\}$" <<<"${info}"
+}
+
 # Install the Mac HUD app from the install folder (run with it as cwd).
 install_app() {
   echo "Installing Mac HUD to ${APP}..."
@@ -183,6 +194,24 @@ install_app() {
   if [ -d "${LEGACY_APP}" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${LEGACY_APP}/Contents/Info.plist" 2>/dev/null)" = "${BUNDLE_ID}" ]; then
     rm -rf "${LEGACY_APP}"
   fi
+  # Release builds ship the app Developer ID-signed. Install it unchanged: a stable signature
+  # keeps Keychain access and privacy grants (TCC) across updates; re-signing would reset them.
+  local prebuilt=brobuddy-ios/bin/mac/BroBuddy.app
+  if [ -d "${prebuilt}" ] && signed_app_ok "${prebuilt}"; then
+    rm -rf "${APP}.new" "${APP}.old"
+    mkdir -p "$(dirname "${APP}")"
+    ditto "${prebuilt}" "${APP}.new"
+    if [ -d "${APP}" ]; then
+      mv "${APP}" "${APP}.old"
+      mv "${APP}.new" "${APP}" || { mv "${APP}.old" "${APP}"; return 1; }
+      rm -rf "${APP}.old"
+    else
+      mv "${APP}.new" "${APP}"
+    fi
+    xattr -dr com.apple.quarantine "${APP}" 2>/dev/null || true
+    return 0
+  fi
+  # Dev builds and forks without a Developer ID: assemble the app and sign it ad hoc.
   mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
   cp brobuddy-ios/bin/mac/BroBuddyApp "${APP}/Contents/MacOS/BroBuddyApp"
   chmod +x "${APP}/Contents/MacOS/BroBuddyApp"
@@ -197,57 +226,8 @@ install_app() {
   cp brobuddy-ios/Assets/Icons/BroBuddy.icns "${APP}/Contents/Resources/BroBuddy.icns"
   cp -R brobuddy-ios/BroBuddyApp/Resources/* "${APP}/Contents/Resources/" 2>/dev/null || true
   [ -d brobuddy-ios/bundles ] && cp -R brobuddy-ios/bundles/* "${APP}/Contents/Resources/"
-  cat > "${APP}/Contents/Info.plist" << EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleDisplayName</key>
-    <string>BroBuddy</string>
-    <key>CFBundleExecutable</key>
-    <string>BroBuddyApp</string>
-    <key>CFBundleIdentifier</key>
-    <string>${BUNDLE_ID}</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>BroBuddy</string>
-    <key>CFBundleIconFile</key>
-    <string>BroBuddy</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
-    <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>13.3</string>
-    <key>NSHighResolutionCapable</key>
-    <true/>
-    <key>NSMicrophoneUsageDescription</key>
-    <string>BroBuddy uses your microphone for Push-to-Talk and hands-free ("Hey BroBuddy") voice commands.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>BroBuddy uses speech recognition to turn your voice commands into actions on your Mac.</string>
-    <key>NSCalendarsUsageDescription</key>
-    <string>BroBuddy reads your calendar when you enable calendar briefings.</string>
-    <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>BroBuddy reads upcoming events for your calendar briefings.</string>
-    <key>NSRemindersUsageDescription</key>
-    <string>BroBuddy accesses reminders when you enable reminder assistance.</string>
-    <key>NSRemindersFullAccessUsageDescription</key>
-    <string>BroBuddy reads and manages reminders at your request.</string>
-    <key>NSAppTransportSecurity</key>
-    <dict>
-        <key>NSAllowsArbitraryLoads</key>
-        <true/>
-        <key>NSAllowsLocalNetworking</key>
-        <true/>
-    </dict>
-</dict>
-</plist>
-EOF
+  # One Info.plist for both paths (scripts/build_release.py bundles the same file).
+  cp scripts/mac/Info.plist "${APP}/Contents/Info.plist"
   printf "APPL????" > "${APP}/Contents/PkgInfo"
   codesign -s - --force --deep "${APP}" 2>/dev/null || true
   # The bundle folder may carry the dmg download's quarantine flag; this build was hash-checked above.
@@ -287,6 +267,17 @@ case "${cmd}" in
       PYTHONPATH="${SCRIPT_ROOT}/brobuddy-core/src" exec "${PY_BIN}" -P -m brobuddy_core.macros.packs "$@"
     fi
     exec "${PY_BIN}" -I -m brobuddy_core.macros.packs "$@"
+    ;;
+  doctor)
+    # "Check my setup": asks the running server, else runs the checks it can on its own.
+    SCRIPT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    PY_BIN="$(resolve_python)"
+    shift
+    if [ -f "${SCRIPT_ROOT}/brobuddy-core/src/brobuddy_core/doctor.py" ]; then
+      if [ -x "${SCRIPT_ROOT}/.venv312/bin/python" ]; then PY_BIN="${SCRIPT_ROOT}/.venv312/bin/python"; fi
+      PYTHONPATH="${SCRIPT_ROOT}/brobuddy-core/src" exec "${PY_BIN}" -P -m brobuddy_core.doctor "$@"
+    fi
+    exec "${PY_BIN}" -I -m brobuddy_core.doctor "$@"
     ;;
   chat)
     # Interactive assistant mode; use this checkout when launched from a source tree.
@@ -538,7 +529,7 @@ case "${cmd}" in
     exec bash "${TMP}/uninstall.sh" "$@"
     ;;
   *)
-    echo "Usage: brobuddy {launch|add <path|https-url|github:owner/repo[@ref][/path.buddy]>|packs [list|enable ID|disable ID|uninstall ID]|chat [--config FILE] [--conversation-id ID]|stop|status|ensure|update [--force] [--allow-downgrade]|rollback|uninstall [--yes] [--keep-data]|install-package <dir>}"
+    echo "Usage: brobuddy {launch|add <path|https-url|github:owner/repo[@ref][/path.buddy]>|packs [list|enable ID|disable ID|uninstall ID]|chat [--config FILE] [--conversation-id ID]|doctor [--json] [--no-ai] [--offline] [--vi]|stop|status|ensure|update [--force] [--allow-downgrade]|rollback|uninstall [--yes] [--keep-data]|install-package <dir>}"
     echo "(jarvis is an alias for brobuddy.)"
     exit 1
     ;;

@@ -9,8 +9,8 @@ private final class IslandPanel: NSPanel {
 }
 
 private enum IslandMetrics {
-    static let collapsed = CGSize(width: 300, height: 50)
-    static let expanded = CGSize(width: 460, height: 340)
+    static let collapsed = CGSize(width: 320, height: 50)
+    static let expanded = CGSize(width: 460, height: 310)
     static let corner: CGFloat = 25
     static let autoHide: TimeInterval = 6
 }
@@ -131,11 +131,12 @@ final class IslandPanelController: ObservableObject {
 
 /// What the island says and which BroBuddy face it shows. Pure, so it is unit-tested.
 enum IslandMood: Equatable {
-    case idle, listening, thinking, working, success, error, speaking, offline, stopped
+    case idle, listening, thinking, working, success, error, speaking, offline, stopped, paused
 
     var pose: BuddyPose {
         switch self {
         case .idle, .listening, .speaking, .stopped: return .normal
+        case .paused: return .coffee // waiting patiently while you drive
         case .thinking: return .working
         case .working: return .typing
         case .success: return .success
@@ -149,11 +150,27 @@ enum IslandMood: Equatable {
         vi ? "\(key) để dừng" : "\(key) to stop"
     }
 
+    static func pausedText(_ kind: PauseKind, vi: Bool) -> String {
+        switch kind {
+        case .mouse: return vi ? "Tạm dừng vì bạn đang dùng chuột" : "Paused while you use the mouse"
+        case .keyboard: return vi ? "Tạm dừng vì bạn đang gõ phím" : "Paused while you type"
+        }
+    }
+
+    /// Words after the two esc key caps on the paused island.
+    static func pausedHint(_ kind: PauseKind, vi: Bool) -> String {
+        switch kind {
+        case .mouse: return vi ? "để dừng · xong là tiếp tục" : "to stop · I'll carry on after"
+        case .keyboard: return vi ? "để dừng · gõ xong là tiếp tục" : "to stop · I'll carry on after"
+        }
+    }
+
     static func resolve(status: DesktopVoiceBridge.Status, caption: String, step: HUDFeedItem?,
-                        lastReply: String, vi: Bool, stopped: Bool = false,
+                        lastReply: String, vi: Bool, stopped: Bool = false, paused: PauseKind? = nil,
                         talkKey: String = ShortcutAction.pushToTalk.defaultCombo.display) -> (mood: IslandMood, text: String, tool: String?) {
         // Right after stop everything, the calm confirmation wins over whatever was going on.
         if stopped { return (.stopped, StopEverything.confirmation(vi: vi), nil) }
+        if let paused { return (.paused, pausedText(paused, vi: vi), nil) }
         switch status {
         case .listening:
             return (.listening, caption.isEmpty ? (vi ? "Đang nghe bạn nói…" : "I'm listening…") : caption, nil)
@@ -213,6 +230,7 @@ private struct IslandView: View {
     @ObservedObject var controller: IslandPanelController
     @ObservedObject var look = ScreenLookIndicator.shared
     @ObservedObject var shortcuts = DesktopShortcuts.shared
+    @ObservedObject var guide = GuideSession.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("jarvis.appLanguage") private var language = "en"
 
@@ -220,7 +238,7 @@ private struct IslandView: View {
     private var spring: Animation? { reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.4, dampingFraction: 0.8) }
     private var state: (mood: IslandMood, text: String, tool: String?) {
         IslandMood.resolve(status: bridge.status, caption: bridge.caption, step: bridge.toolStep, lastReply: bridge.lastReply,
-                           vi: vi, stopped: bridge.stopped, talkKey: shortcuts.binding(.pushToTalk).display)
+                           vi: vi, stopped: bridge.stopped, paused: bridge.paused, talkKey: shortcuts.binding(.pushToTalk).display)
     }
 
     private var messages: [HUDFeedItem] {
@@ -260,20 +278,35 @@ private struct IslandView: View {
                         .font(Buddy.text(13.5, quiet ? .medium : .semibold))
                         .foregroundStyle(quiet ? Buddy.inkSoft : Buddy.ink)
                         // The stop confirmation must be read whole, never cut off.
-                        .lineLimit(state.mood == .stopped ? 2 : 1).minimumScaleFactor(state.mood == .stopped ? 0.85 : 1)
+                        .lineLimit(state.mood == .stopped ? 2 : 1).minimumScaleFactor(state.mood == .stopped || state.mood == .paused ? 0.85 : 1)
                         .truncationMode(.tail)
                         .id(title)
                         .transition(.opacity)
-                    if look.isLooking && state.mood != .stopped {
-                        Text(IslandMood.stopHint(key: shortcuts.binding(.stopAll).display, vi: vi))
-                            .font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkFaint)
-                            .lineLimit(1).truncationMode(.tail)
+                    // Keys as the same caps as Settings › Shortcuts, never raw text.
+                    if let kind = bridge.paused, state.mood == .paused {
+                        EscHint(text: IslandMood.pausedHint(kind, vi: vi), twice: true)
+                            .minimumScaleFactor(0.85)
                             .transition(.opacity)
+                    } else if look.isLooking && state.mood != .stopped {
+                        HStack(spacing: 5) {
+                            KeyCaps(combo: shortcuts.binding(.stopAll), small: true, tint: Buddy.inkSoft)
+                            Text(vi ? "để dừng" : "to stop").font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkHint)
+                        }
+                        .lineLimit(1)
+                        .accessibilityLabel(IslandMood.stopHint(key: shortcuts.binding(.stopAll).spoken, vi: vi))
+                        .transition(.opacity)
+                    } else if [.idle, .thinking, .working].contains(state.mood) && !controller.expanded {
+                        // Second line, quiet: the mode BroBuddy is in right now (a status, not a control).
+                        ModeBadge(mode: guide.mode, vi: vi).transition(.opacity)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Group {
-                    if bridge.status == .listening || bridge.status == .speaking {
+                    if state.mood == .paused {
+                        // A coffee cup, not a pause button: he is waiting, nothing to press here.
+                        Image(systemName: "cup.and.saucer.fill").font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Buddy.sun).accessibilityHidden(true)
+                    } else if bridge.status == .listening || bridge.status == .speaking {
                         // Coral mic while recording, brand blue while BroBuddy talks: shape and colour both differ.
                         if bridge.status == .listening {
                             Image(systemName: "mic.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Buddy.coral)
@@ -297,8 +330,9 @@ private struct IslandView: View {
                 .transition(.opacity)
             }
             // Expanded, line the face up with the divider and bubbles (16 pt margin).
-            .padding(.leading, controller.expanded ? 16 : 9).padding(.trailing, 16)
+            .padding(.leading, controller.expanded ? 22 : 9).padding(.trailing, 16)
             .frame(height: IslandMetrics.collapsed.height)
+            .padding(.top, controller.expanded ? 8 : 0) // the face ring sits inside the rounded corner
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -309,8 +343,62 @@ private struct IslandView: View {
         .accessibilityLabel(controller.expanded ? (vi ? "Thu gọn cuộc trò chuyện" : "Collapse conversation")
                                                 : (vi ? "Mở cuộc trò chuyện" : "Expand conversation"))
         .accessibilityValue(look.isLooking ? "\(ScreenLookIndicator.announcement(vi: vi)). \(state.text)" : state.text)
-        .contextMenu { stopButton }
+        .contextMenu {
+            if bridge.paused != nil {
+                Button { guide.resume() } label: { Label(vi ? "Làm tiếp" : "Carry on", systemImage: "play.fill") }
+            }
+            stopButton
+        }
         .accessibilityAction(named: Text(ShortcutAction.stopAll.title(vi: vi))) { DesktopSessionServices.shared.stopEverything() }
+    }
+
+    /// Nothing said yet this session: his last reply if there is one, else a small hello.
+    @ViewBuilder private var emptyConversation: some View {
+        let reply = SpeechMarkup.strip(bridge.lastReply)
+        if !reply.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    BuddyMascot(pose: .normal, size: 24, animated: false, portrait: true).accessibilityHidden(true)
+                    Text(reply).font(Buddy.text(13)).foregroundStyle(Buddy.ink)
+                        .padding(.horizontal, 13).padding(.vertical, 8)
+                        .background(Buddy.surfaceSoft, in: RoundedRectangle(cornerRadius: 16, style: .circular))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .circular).strokeBorder(Buddy.line, lineWidth: 1))
+                }
+                .padding(.trailing, 40)
+                // What to try next, with the real keys: fills the quiet space with something useful.
+                VStack(alignment: .leading, spacing: 8) {
+                    tryChip(vi ? "Nói chuyện" : "Talk to me", icon: "mic.fill", key: shortcuts.binding(.pushToTalk))
+                    tryChip(vi ? "Hỏi về thứ trên màn hình" : "Ask about anything on screen", icon: "questionmark.bubble.fill",
+                            key: shortcuts.binding(.askAboutThis))
+                }
+                .padding(.leading, 32)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+        VStack(spacing: 8) {
+                BuddyMascot(pose: .coffee, size: 64, animated: false).accessibilityHidden(true)
+                Text(vi ? "Đang yên ắng." : "All quiet for now.")
+                    .font(Buddy.text(13, .semibold)).foregroundStyle(Buddy.ink)
+                HStack(spacing: 5) {
+                    Text(vi ? "Giữ" : "Hold").font(Buddy.text(11.5, .medium)).foregroundStyle(Buddy.inkHint)
+                    KeyCaps(combo: shortcuts.binding(.pushToTalk), small: true, tint: Buddy.inkSoft)
+                    Text(vi ? "để nói chuyện" : "to talk").font(Buddy.text(11.5, .medium)).foregroundStyle(Buddy.inkHint)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func tryChip(_ title: String, icon: String, key: KeyCombo) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(Buddy.accent)
+            Text(title).font(Buddy.text(11.5, .semibold)).foregroundStyle(Buddy.ink).lineLimit(1)
+            KeyCaps(combo: key, small: true, tint: Buddy.inkSoft)
+        }
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: 28)
+        .background(Capsule().fill(Buddy.surfaceSoft.opacity(0.6)))
+        .overlay(Capsule().strokeBorder(Buddy.line, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 
     private var stopButton: some View {
@@ -322,15 +410,17 @@ private struct IslandView: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             Rectangle().fill(Buddy.line.opacity(0.8)).frame(height: 1).padding(.horizontal, 16)
+            GeometryReader { box in
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 10) {
+                        if messages.isEmpty { emptyConversation }
                         ForEach(messages) { item in
                             let text = SpeechMarkup.strip(item.detail)
                             if item.kind == .userCommand {
                                 Text(text).font(Buddy.text(13, .medium)).foregroundStyle(.white)
                                     .padding(.horizontal, 13).padding(.vertical, 8)
-                                    .background(Buddy.accentStrong, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .background(Buddy.accentStrong, in: RoundedRectangle(cornerRadius: 16, style: .circular))
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                     .padding(.leading, 60)
                                     .id(item.id)
@@ -339,8 +429,8 @@ private struct IslandView: View {
                                     BuddyMascot(pose: .normal, size: 24, animated: false, portrait: true).accessibilityHidden(true)
                                     Text(text).font(Buddy.text(13)).foregroundStyle(Buddy.ink)
                                         .padding(.horizontal, 13).padding(.vertical, 8)
-                                        .background(Buddy.surfaceSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Buddy.line, lineWidth: 1))
+                                        .background(Buddy.surfaceSoft, in: RoundedRectangle(cornerRadius: 16, style: .circular))
+                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .circular).strokeBorder(Buddy.line, lineWidth: 1))
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.trailing, 40)
@@ -349,6 +439,8 @@ private struct IslandView: View {
                         }
                     }
                     .padding(16)
+                    // A short conversation hangs right under the header; bottom-anchoring left a dead gap above it.
+                    .frame(minHeight: box.size.height, alignment: messages.isEmpty && bridge.lastReply.isEmpty ? .center : .top)
                 }
                 .onChange(of: messages.last?.id) { id in
                     guard let id else { return }
@@ -358,22 +450,49 @@ private struct IslandView: View {
                     if open, let id = messages.last?.id { proxy.scrollTo(id, anchor: .bottom) }
                 }
             }
-            HStack {
-                Text(vi ? "Bấm esc để đóng" : "Press esc to close").font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkFaint)
-                Spacer()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                GuideModePicker(mode: guide.mode, vi: vi, fill: true) { guide.setMode($0) }
+                HStack(spacing: 8) {
+                Text(guide.mode.blurb(vi: vi)).font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkSoft)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Button { DesktopSessionServices.shared.stopEverything() } label: {
-                    Label(ShortcutAction.stopAll.title(vi: vi), systemImage: "hand.raised.fill")
-                        .font(Buddy.text(11.5, .bold)).foregroundStyle(Buddy.coral)
+                    // Same clean coral-edged card as the menu bar stop row; a coral wash on navy went muddy mauve.
+                    Label { Text(ShortcutAction.stopAll.title(vi: vi)).foregroundStyle(Buddy.ink) } icon: {
+                        Image(systemName: "hand.raised.fill").foregroundStyle(Buddy.coral)
+                    }
+                        .font(Buddy.text(11.5, .bold))
                         .padding(.horizontal, 10).frame(height: 24)
-                        .background(Capsule().fill(Buddy.coral.opacity(0.12)))
+                        .background(Capsule().fill(Buddy.adaptive(0xFFF1F1, 0x2A3760)))
+                        .overlay(Capsule().strokeBorder(Buddy.coral.opacity(0.8), lineWidth: 1.2))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(BuddyPressStyle())
                 .help(shortcuts.binding(.stopAll).display)
                 .accessibilityHint(shortcuts.binding(.stopAll).spoken)
+                }
             }
-            .padding(.horizontal, 16).padding(.vertical, 7)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
         }
+    }
+}
+
+/// Which mode BroBuddy is in, always readable on the island.
+private struct ModeBadge: View {
+    let mode: GuideMode
+    let vi: Bool
+    var body: some View {
+        // A quiet status line, not a button: no fill, no border, grey icon and words.
+        HStack(spacing: 4) {
+            Image(systemName: mode.icon).font(.system(size: 9, weight: .bold))
+            Text(vi ? "Chế độ:" : "Mode:").font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkHint)
+            Text(mode.title(vi: vi)).font(Buddy.text(11, .bold)).lineLimit(1)
+        }
+        .foregroundStyle(Buddy.inkSoft)
+        .help(mode.blurb(vi: vi))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel((vi ? "Chế độ: " : "Mode: ") + mode.title(vi: vi))
     }
 }
 

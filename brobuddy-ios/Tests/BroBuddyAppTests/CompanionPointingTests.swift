@@ -50,7 +50,7 @@ final class CompanionPointingTests: XCTestCase {
             let landing = CompanionDisplay.pointing(at: ring, anchors: anchors, in: visible)
             let tip = CompanionDisplay.tip(of: landing.frame, anchor: anchors[landing.side]!)
             XCTAssertEqual(landing.side, 1, "prefers standing left, pointing right")
-            XCTAssertEqual(tip.x, ring.minX - 4, accuracy: 0.001)
+            XCTAssertEqual(tip.x, ring.minX - CompanionDisplay.clearance, accuracy: 0.001)
             XCTAssertEqual(tip.y, ring.midY, accuracy: 0.001)
             XCTAssertEqual(landing.tip, tip)
             XCTAssertTrue(visible.contains(landing.frame))
@@ -59,7 +59,76 @@ final class CompanionPointingTests: XCTestCase {
         let edge = CGRect(x: -1915, y: 300, width: 40, height: 20)
         let landing = CompanionDisplay.pointing(at: edge, anchors: anchors, in: left)
         XCTAssertEqual(landing.side, -1)
-        XCTAssertEqual(CompanionDisplay.tip(of: landing.frame, anchor: anchors[-1]!).x, edge.maxX + 4, accuracy: 0.001)
+        XCTAssertEqual(CompanionDisplay.tip(of: landing.frame, anchor: anchors[-1]!).x, edge.maxX + CompanionDisplay.clearance, accuracy: 0.001)
+    }
+
+    /// The point pose: the measured mitten tip sits within ~6 pt of the ring, outside it, and the
+    /// arm aims level unless a screen edge clamped the landing.
+    func testPointPoseTipHugsTheRingAndAimsAtIt() {
+        let anchors = CompanionDisplay.fallbackAnchors
+        XCTAssertLessThanOrEqual(CompanionDisplay.clearance, 6)
+        XCTAssertGreaterThan(CompanionDisplay.clearance, 2.7) // the tap-tap poke never reaches the ring
+        // Fallbacks match the page's measured point pose and mirror each other.
+        XCTAssertEqual(anchors[-1]!.x + anchors[1]!.x, 1, accuracy: 0.01)
+        XCTAssertEqual(anchors[-1]!.y, anchors[1]!.y, accuracy: 0.001)
+
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)
+        for (target, side) in [(CGRect(x: 700, y: 400, width: 96, height: 28), 1), (CGRect(x: 4, y: 400, width: 40, height: 20), -1)] {
+            let ring = GuideInk.ring(around: target)
+            let landing = CompanionDisplay.pointing(at: ring, anchors: anchors, in: visible)
+            XCTAssertEqual(landing.side, side)
+            let tip = CompanionDisplay.tip(of: landing.frame, anchor: anchors[side]!)
+            let gap = side == 1 ? ring.minX - tip.x : tip.x - ring.maxX
+            XCTAssertEqual(gap, 6, accuracy: 0.001)
+            XCTAssertFalse(ring.contains(tip))
+            let aim = CompanionDisplay.aim(frame: landing.frame, side: side, anchor: anchors[side]!, at: ring)
+            XCTAssertEqual(aim.dx, CGFloat(side), accuracy: 0.001)
+            XCTAssertEqual(aim.dy, 0, accuracy: 0.001)
+        }
+
+        // A menu bar item: he can't rise level with it, so the arm tilts up toward it (y down < 0).
+        let bar = GuideInk.ring(around: CGRect(x: 900, y: 880, width: 30, height: 20))
+        let high = CompanionDisplay.pointing(at: bar, anchors: anchors, in: visible)
+        let up = CompanionDisplay.aim(frame: high.frame, side: high.side, anchor: anchors[high.side]!, at: bar)
+        XCTAssertLessThan(up.dy, -0.3)
+        XCTAssertEqual(up.dx.sign, CGFloat(high.side).sign)
+        XCTAssertEqual(hypot(up.dx, up.dy), 1, accuracy: 0.001)
+        // A Dock icon below the visible frame: tilts down.
+        let dock = GuideInk.ring(around: CGRect(x: 600, y: -60, width: 48, height: 48))
+        let low = CompanionDisplay.pointing(at: dock, anchors: anchors, in: visible)
+        XCTAssertGreaterThan(CompanionDisplay.aim(frame: low.frame, side: low.side, anchor: anchors[low.side]!, at: dock).dy, 0.3)
+    }
+
+    /// Up/down targets he can't stand level with: he slides sideways (below-side / above-side) so
+    /// the straight arm meets the ring at 30-40°, never a raised wave or a dangling arm, and the
+    /// hand stays outside the ring.
+    func testSteepTargetsAreReachedFromTheSideAtAPointingAngle() {
+        let anchors = CompanionDisplay.fallbackAnchors
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)
+        for (target, sign) in [(CGRect(x: 900, y: 880, width: 30, height: 20), CGFloat(-1)),   // menu bar: up
+                               (CGRect(x: 1300, y: 880, width: 30, height: 20), -1),           // menu bar near the right edge
+                               (CGRect(x: 600, y: -60, width: 48, height: 48), 1),             // Dock: down
+                               (CGRect(x: 20, y: -60, width: 48, height: 48), 1)] {            // Dock, left end
+            let ring = GuideInk.ring(around: target)
+            let landing = CompanionDisplay.pointing(at: ring, anchors: anchors, in: visible)
+            XCTAssertTrue(visible.contains(landing.frame))
+            let aim = CompanionDisplay.aim(frame: landing.frame, side: landing.side, anchor: anchors[landing.side]!, at: ring)
+            XCTAssertEqual(aim.dy.sign, sign.sign, "\(target)")
+            XCTAssertEqual(aim.dx.sign, CGFloat(landing.side).sign, "points out on his own side")
+            let angle = atan2(abs(aim.dy), abs(aim.dx)) * 180 / .pi
+            XCTAssertLessThanOrEqual(angle, 38.01, "\(target)")
+            XCTAssertGreaterThan(angle, 30, "\(target)")
+            // The straight arm (shoulder + reach along the aim) ends outside the ring.
+            let hand = CompanionDisplay.tip(of: landing.frame, anchor: anchors[landing.side]!)
+            let shoulder = CGPoint(x: hand.x - CGFloat(landing.side) * CompanionDisplay.reach * landing.frame.width, y: hand.y)
+            let reach = CompanionDisplay.reach * landing.frame.width
+            XCTAssertFalse(ring.insetBy(dx: -CompanionDisplay.clearance, dy: -CompanionDisplay.clearance)
+                .contains(CGPoint(x: shoulder.x + aim.dx * reach, y: shoulder.y - aim.dy * reach)))
+        }
+        // A level target keeps the level landing (no sideways slide).
+        let ring = GuideInk.ring(around: CGRect(x: 700, y: 400, width: 96, height: 28))
+        let level = CompanionDisplay.pointing(at: ring, anchors: anchors, in: visible)
+        XCTAssertEqual(CompanionDisplay.tip(of: level.frame, anchor: anchors[level.side]!).x, ring.minX - CompanionDisplay.clearance, accuracy: 0.001)
     }
 
     func testRingHugsTargetWithSmallPadding() {

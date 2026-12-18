@@ -20,6 +20,7 @@ private struct FeatureHost: View {
     @State private var jump: TodayJump?
     @State private var canDraw = false
     @State private var voice = DesktopVoiceBridge.shared.status
+    @StateObject private var reminders = RemindersModel()
 
     private var recent: [FeatureActivity] { FeatureActivity.recent(in: agent.chatThreads, runs: stream.runs) }
     private var context: FeatureContext {
@@ -80,8 +81,10 @@ private struct FeatureHost: View {
         case .shield: ShieldScreen(c: context, revision: stream.shieldRevision)
         case .today:
             TodayScreen(c: context, connected: agent.macLinked, voice: voice,
-                        pending: agent.pendingApprovals.count, recent: recent, jump: { jump = $0 })
+                        pending: agent.pendingApprovals.count, recent: recent, jump: { jump = $0 },
+                        reminders: agent.macLinked ? reminders : nil)
                 .onReceive(DesktopVoiceBridge.shared.$status.removeDuplicates()) { voice = $0 }
+                .onAppear { reminders.attach(settings: context.settings, vi: context.vi) }
         }
     }
 

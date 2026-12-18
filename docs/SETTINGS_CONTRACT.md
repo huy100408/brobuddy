@@ -157,6 +157,8 @@ Strict partial update; omitted fields keep their values; unknown keys → 422. R
 
 `error_code` ∈ `not_installed`, `not_signed_in`, `not_running`, `no_model`, `needs_key`, `bad_key`, `rate_limited`, `timeout`, `empty_reply`, `failed`. `success:true` has `error_code:null` and a `reply` of ≤40 characters. 422 for a malformed request; 403/401 as above. Only a successful test verifies generation.
 
+Optional `"say_hi": true` (with either form; wave 3 setup) swaps the fixed prompt for "say hi to your new friend in at most eight words", and `reply` may be up to 80 characters so setup can show the greeting. Any other type for `say_hi` is 422.
+
 ### CLI providers (hard rules)
 
 - BroBuddy runs the **official** `claude` / `codex` binaries as subprocesses with an allow-listed environment (no `ANTHROPIC_*`/`OPENAI_*` keys, so a subscription is never silently billed as API), in an empty private working directory, prompt on stdin, hard time-outs and kill-on-cancel. It never reads, copies, proxies or logs their OAuth tokens or config files.
@@ -334,3 +336,305 @@ Emitted around every **pixel** capture the agent/server makes (`take_screenshot`
 `brobuddy-core/tests/fixtures/sensitive_fields.json` is the single source of truth for what counts as a sensitive field/text (EN + VI). The Swift side mirrors it. Format: `{"elements":[{"role","subrole","title","description","help","identifier","value_present","placeholder","role_description","protected","expected":true|false}], "texts":[{"text","expected":true|false}], "irreversible":[{"text","expected":"none|dangerous|critical"}]}` (omitted element fields are empty/false). Rules: matching is case-, diacritic- and whole-word-insensitive; an element is sensitive when it has a secure role/subrole, `protected`, or an input-like role (or none) with a sensitive label, or any other role that shows a value (`value_present`) under a sensitive label; `gỡ`, `bán`, `đăng` count only with their tone marks (their plain forms are ordinary words) unless part of a longer phrase (`gỡ bỏ`, `bán hàng`, `đăng bài`). Money words are `critical`, other irreversible words `dangerous`; a menu-bar title (`AXMenuBarItem`) only opens a menu and is never irreversible.
 
 Pointing (`point_at`, `point_at_element`), `highlight_element` and `draw_on_screen` refuse a sensitive field with: "That is a password or other private field, so I won't point at it, circle it or highlight it. Tell me what you need and I'll help another way." (`status:"error"`, no pointer/draw event). Typing (`type_text`/`keyboard_input`/`type`) into a focused sensitive field is `CRITICAL` with `requires_masked_input` (the user types it).
+
+## Wave 2: guide and walkthroughs
+
+All messages on `/ws/agent` are flat JSON objects whose `"type"` is the name (same envelope as `stop_all`). Coordinates: `rect`/`point` are **global screen points** (Quartz/AX space, top-left of the main display is 0,0, y grows down); `pointer` is the existing `pointer` event payload (image pixels + display geometry) and can be fed straight to the pointer overlay as a non-click pointer. Every string from an app (labels, instructions) is untrusted plain text.
+
+### Modes
+
+`act` (default: normal gated computer use), `guide` (look and point only), `preview` (acting tools are shown first; role B's preview flow; without it acting tools are refused like guide). Enforced in the Security Gatekeeper, not only in the prompt. In `guide` only these tools run: `take_screenshot`, `point_at`, `point_at_element`, `highlight_element`, `draw_on_screen`, `clear_drawing`, `get_frontmost_application`, `list_windows`, `get_window_bounds`, `list_applications`, `web_search`, `get_date_time`, `get_weather`, `offline_answer`, `guide_me`, `list_walkthroughs`. Anything else (clicks, typing, keys, shell, file writes, macros, app launches, browser actions…) is refused immediately with no approval card; the tool result / task text is the friendly refusal:
+
+> I'm in guide mode, so I'll only point and explain — I won't click, type or change anything. Switch to Act mode if you want me to do it.
+
+Modes never loosen HITL: every allowed tool still goes through normal policy (e.g. a sensitive field still can't be pointed at).
+
+Client → server:
+
+```json
+{"type":"set_mode","mode":"guide","conversation_id":""}
+{"type":"command","text":"where is the export button","mode":"guide","conversation_id":"chat-1"}
+```
+
+`set_mode` stores the mode for that chat (`conversation_id` omitted/"" = the default chat) for the server's lifetime; unknown mode → `{"type":"error","message":"Unknown mode"}`. The per-command `mode` overrides the chat's mode for that one command only.
+
+Server → every client after `set_mode` (and on connect, inside `connected` as `"mode"`):
+
+```json
+{"type":"mode","mode":"guide","conversation_id":""}
+```
+
+Every `status` event now carries `"mode"`: the mode of the running task, else the default chat's mode:
+
+```json
+{"type":"status","status":"thinking","detail":"…","command":"…","mode":"guide"}
+```
+
+### Walkthroughs ("guide me")
+
+Point-only step loop, max 12 steps. BroBuddy **never clicks** in a walkthrough; the user does. One walkthrough at a time (a new one abandons the old with reason `replaced`).
+
+Start (client → server); the model can also start one by itself with the `guide_me` tool:
+
+```json
+{"type":"guide_me","goal":"turn on dark mode","language":"en","conversation_id":""}
+```
+
+Step (server → clients). `generation` increases on every step, back and stop; clients echo it, and the server ignores messages with an older generation. `target` is `null` for an instruction-only step (nothing to point at).
+
+```json
+{"type":"walkthrough_step","walk_id":"a1b2c3d4e5f6","step":2,"total_max":12,"generation":5,
+ "instruction":"Click Appearance in the sidebar.","source":"live","app":"System Settings",
+ "target":{"label":"Appearance","role":"AXRow","confidence":"confirmed",
+           "rect":{"x":412.0,"y":233.0,"width":180.0,"height":24.0},"point":{"x":502.0,"y":245.0},
+           "pointer":{"display_id":1,"image_width":1512,"image_height":982,"origin_x":0,"origin_y":0,
+                      "screen_width":1512,"screen_height":982,"x":502.0,"y":245.0,"label":"Appearance","duration":10}}}
+```
+
+`confidence`: `confirmed` = position came from accessibility and was re-checked right before sending; `best_guess` = from screenshot coordinates only (show it softer, e.g. dashed ring + "I think it's here"). `source`: `live` (model) or `saved` (replayed recipe, no model call).
+
+Advance / back / stop (client → server):
+
+```json
+{"type":"walkthrough_advance","walk_id":"a1b2c3d4e5f6","generation":5,"reason":"next"}
+{"type":"walkthrough_advance","walk_id":"a1b2c3d4e5f6","generation":5,"reason":"user_click","x":502.0,"y":245.0}
+{"type":"walkthrough_back","walk_id":"a1b2c3d4e5f6","generation":5}
+{"type":"walkthrough_stop","walk_id":"a1b2c3d4e5f6"}
+```
+
+`reason`: `next` (user said/pressed Next) or `user_click` (Mac saw the user click; `x`,`y` global points). A `user_click` outside the target rect (8 pt slack) does not advance by itself; the screen watcher may still advance when the screen changes and the step looks done. Esc = `walkthrough_stop`; `stop_all` also ends it. The server also advances on its own when the screen changed and the step looks done.
+
+Server → clients:
+
+```json
+{"type":"walkthrough_back","walk_id":"a1b2c3d4e5f6","step":1,"generation":6}
+{"type":"walkthrough_done","walk_id":"a1b2c3d4e5f6","steps":4,"can_save":true,"summary":"Dark mode is on."}
+{"type":"walkthrough_abandoned","walk_id":"a1b2c3d4e5f6","step":3,"reason":"stopped"}
+```
+
+After `walkthrough_back` a fresh `walkthrough_step` for the earlier step follows. Abandon `reason`: `stopped` | `step_limit` (12 reached) | `timeout` (no progress for 5 min) | `replaced` | `error` | `no_target` (model gave up). Clients clear the walkthrough pointer/card on done and abandoned.
+
+### Saved walkthroughs
+
+On `walkthrough_done` with `can_save:true` show **Keep these steps** (default **Skip**; no message for Skip). Keep sends:
+
+```json
+{"type":"save_walkthrough","walk_id":"a1b2c3d4e5f6","name":"Dark mode"}
+```
+
+→ `{"type":"walkthrough_saved","walk_id":"a1b2c3d4e5f6","id":"wt-dark-mode-3f9a","name":"Dark mode"}` (or `{"type":"error","message":…}`; a finished walkthrough can be kept for 10 minutes). Recipes store only the app bundle id, step instructions (redacted, ≤ 200 chars) and control descriptors (role + label + AX path); never typed text, values or sensitive fields; ≤ 12 steps. Replay is point-only without a model call; a control that can't be found gets one live model step with the saved step as a hint; a recipe that misses on 2 replays is retired (deleted).
+
+HTTP (local master bearer, same auth as macros):
+
+* `GET /api/walkthroughs` → `{"walkthroughs":[{"id":"wt-dark-mode-3f9a","name":"Dark mode","goal":"turn on dark mode","app_bundle_id":"com.apple.systempreferences","app":"System Settings","steps":4,"misses":0,"created_at":1797000000.0}]}`
+* `POST /api/walkthroughs/{id}/run` (no body) → `{"walk_id":"…"}` then the usual `walkthrough_*` events with `"source":"saved"`; 404 unknown id.
+* `DELETE /api/walkthroughs/{id}` → `{"deleted":true}`; 404 unknown id.
+
+WS equivalents: `{"type":"list_walkthroughs"}` → `{"type":"walkthroughs","walkthroughs":[…]}`; `{"type":"run_walkthrough","id":"…"}`; `{"type":"delete_walkthrough","id":"…"}` → `{"type":"walkthrough_deleted","id":"…","deleted":true}`.
+
+### Screen watcher and capture indicator
+
+The change-gated watcher (≈4 fps tiny grayscale diff of the focused window) runs only while a walkthrough is active or a task has used a click tool, never otherwise. It is internal: `screen_changed` is **not** sent to clients. It reports one `screen_capture` pair per watch session (no per-frame flicker):
+
+```json
+{"type":"screen_capture","phase":"start","source":"screen_watch"}
+{"type":"screen_capture","phase":"end","source":"screen_watch"}
+```
+
+When a click changed nothing on screen the model is told ("your click didn't change anything on screen") before its next call; no client event.
+
+### Numbered controls
+
+Internal (model-facing): up to 80 visible actionable non-sensitive controls of the frontmost window, numbered in reading order, sent as a compact list (marks drawn only on the model's copy of the screenshot, never on the user's screen). No client message in wave 2.
+
+## Wave 2: talk, it clicks (instant commands, preview, pause)
+
+### Instant commands
+
+No model, no network, milliseconds. Whole-utterance EN + VI grammar (diacritics optional; polite words like "please / nhé / giúp tôi" are ignored); anything that is not an exact match goes to the model. They are ordinary tool calls (`tool_call` / `tool_result` events, `status` detail = friendly intent such as "Scrolling down") and still pass the gatekeeper, the run mode and Safe Mode. Results are shown, not spoken.
+
+| Say | Tool call |
+|---|---|
+| scroll up/down [a page / a little / a lot / N pages], page up/down, cuộn lên/xuống … | `mouse_scroll {clicks}` (+ up, − down; 5 default, 15 page, 2 little, 30 lot) |
+| scroll to top/bottom, lên đầu trang, xuống cuối trang | `press_key cmd+up` / `cmd+down` |
+| back / forward / reload, quay lại / tiến tới / tải lại | `press_key cmd+[` / `cmd+]` / `cmd+r` |
+| new tab / close tab, tab mới / đóng tab | `press_key cmd+t` / `cmd+w` (**close always asks**) |
+| next / previous tab, tab tiếp / tab trước | `press_key ctrl+tab` / `ctrl+shift+tab` |
+| zoom in / out / reset, phóng to / thu nhỏ / đặt lại zoom | `press_key cmd+=` / `cmd+-` / `cmd+0` |
+| find "x" [on this page], tìm "x" trên trang | `press_key cmd+f`, then `type_text {text:"x"}` (single line, no Return) |
+| press cmd+shift+t / nhấn phím … | `press_key` through the normal key rules (cmd+q, cmd+w, Return … still ask) |
+| type 'x' / gõ 'x' (single line, ≤ 200 chars) | `type_text` (sensitive text is still CRITICAL) |
+| click / double click / right click (at the pointer) | `mouse_click` at the pointer position read right before it runs; the gatekeeper resolves the real control (Send/Delete/pay/unknown → asks; never over a BroBuddy window) |
+| again / a little more / một chút nữa / nữa | repeats the last scroll (scaled ½ / 2×), zoom, back/forward or tab switch within 15 s; never close, click or typing |
+
+View-only chords (`cmd+[ ] r t = - 0`, `ctrl+tab`, `ctrl+shift+tab`) are rated SAFE **only when the frontmost app is a known browser**; `page up/down`, `home`, `end`, `cmd+f`, `cmd+up/down` are SAFE in any known non-terminal app (not `cmd+down` in Finder). Terminals, IDEs, unknown focus and BroBuddy itself are unchanged (they ask / are refused).
+
+### Return in search fields
+
+Plain Return is rated SAFE only when the focused accessibility element is a search field: role/subrole `AXSearchField` (any app), or a text field / combo box / text area whose own label says search / address / URL / find / tìm kiếm (not in chat apps), or any text field in Spotlight / Raycast / Alfred / LaunchBar. Chat and mail apps (Messages, Slack, Discord, Zalo, WhatsApp, Messenger, Telegram, Mail, Teams …) count only the real `AXSearchField`; a field labelled message / reply / compose / comment never counts; sensitive fields never count; **unknown, unreadable or slow focus → asks**. cmd/ctrl+Return, terminals and multi-line typing keep asking. `focus_probe` now also returns `subrole,title,description,help,identifier,placeholder,role_description` (labels only, never the value).
+
+### Preview before acting ("show me first")
+
+Server → clients, before an acting tool that would run **without** a prompt (SAFE, or auto-approved by Turbo / auto-approve):
+
+```json
+{"type":"action_preview","preview_id":"3fa9…","tool":"press_key","friendly_label":"Press ⌘[ in Safari","target":{"point":{"x":412,"y":300},"space":"screen"},"hold_ms":1200,"app":"Safari"}
+```
+
+`target` is `null`, `{"point"|"rect", "space":"screen"|"screenshot"}`, `{"points":[…]}` (drag) or `{"label":"Save"}` (click_element, no coordinates yet). In `preview` mode `hold_ms` is 1200 (override: `PreviewController.configure(hold_ms=…)`, 0–30000) and the action waits; in other modes the event is informational (`hold_ms:0`, nothing waits). Client → server:
+
+```json
+{"type":"preview_response","preview_id":"3fa9…","decision":"now"}    // run it now
+{"type":"preview_response","preview_id":"3fa9…","decision":"cancel"} // abort; the agent is told "the user cancelled … do not retry"
+```
+
+No answer within `hold_ms`: SAFE actions proceed; anything not SAFE (Turbo / auto-approve) is **not** auto-run and goes through the normal approval card ("no answer means no"). Actions that need a person get the approval card, not a preview hold. Unknown ids / decisions are ignored; stop-all cancels pending previews. Wave 2 role A's `preview_handler` is satisfied by `SecurityGatekeeper._preview_mode_ok` (acting tools reach normal policy, the hold happens after it).
+
+### Pause on user input
+
+Mac app → server (only real user input; BroBuddy's own synthetic events must be filtered in the event tap; send at most ~10/s):
+
+```json
+{"type":"user_activity","kind":"mouse","distance":42}   // kind: "mouse" | "keyboard"; distance optional (points, < 4 is ignored)
+{"type":"resume"}
+{"type":"pause_config","quiet_s":3,"enabled":true}      // quiet_s clamped 0.5–60, default 3
+```
+
+While a task is running, activity pauses it **before its next acting tool** and broadcasts `{"type":"paused","reason":"you are using the mouse"|"you are typing","kind":"mouse","resume_after_s":3.0}`. It resumes after `quiet_s` without activity or on `resume`, broadcasting `{"type":"resumed","reason":"quiet"|"user"}` (activity is ignored for 1 s after an explicit resume). A new command or `stop_all` clears the pause. A glide-then-click is cancelled with "Click cancelled because you moved the mouse." when `user_activity` kind `mouse` arrived during the glide (the old position check remains as a fallback). Esc twice (≤ 1 s) is detected on the Mac and sent as the existing `stop_all`.
+
+
+## Wave 4: honest privacy, shortcut clashes, release checks
+
+### Privacy (`GET /api/privacy`, `DELETE /api/privacy/{category}?confirm=true`)
+
+Master token only: no token 401, paired-device token 403. Facts are read from the live settings and folders (`routes/privacy.py`), so the app page and the website cannot drift (a test checks that `website/public/privacy.html` and `vi/quyen-rieng-tu.html` list every reported path).
+
+```json
+{"provider":{"providers":[{"kind":"claude_cli","label":"Claude Code (your Claude subscription)","local":false}],"all_local":false},
+ "voice":{"stt":"local-whisper|apple","stt_uploaded":false,"tts_engine":"kokoro|fish|auto|native",
+          "tts_cloud":true,"tts_cloud_when":"never|vietnamese|always","tts_cloud_name":"Fish Audio"},
+ "screen":{"only_while_eye_badge_visible":true,"stored":false},
+ "categories":[{"id":"chats","paths":[],"items":0,"bytes":0,"client_side":true},
+               {"id":"memory|documents|reminders|macros|walkthroughs|logs|voice_cache","paths":["~/…"],"items":3,"bytes":5120,"client_side":false}],
+ "never_leaves":["passwords","keychain","secure_fields","api_keys"],"telemetry":false,"accounts":false}
+```
+
+* `stt` is `local-whisper` when the Whisper model file exists (`stt_uploaded:false`), else `apple` (`stt_uploaded:null`: Apple may process it). `tts_cloud` is true when a Fish key is saved (`vietnamese`: Vietnamese replies only; `always`: Fish is the chosen engine).
+* Paths use `~`. `documents.items` counts rows in the knowledge tables of `~/.brobuddy/brobuddy.db`; `chats` is `client_side:true` (the Mac app keeps them in its own store and deletes them itself).
+* `DELETE` needs `confirm=true` (else 422), 404 for any other category. It removes the files inside the category (dirs stay, symlinks are unlinked, never followed); `documents` deletes only the knowledge rows (security events stay). Reply `{"ok":true,"category","deleted_items","freed_bytes"}`. Settings, keys, the server token and pairing are never touched.
+* Mac UI: Settings › Privacy tab (and a lock-shield button on Home). `PrivacyPanel` (pure view), `PrivacyText` (EN/VI sentences built from the picture).
+
+### Shortcut clash check (`ShortcutClash`, Swift, pure)
+
+`ShortcutClash.check(_ bindings: [Binding], system: [Taken] = SystemShortcuts.current(), apps: [Taken] = AppShortcuts.installed()) -> [Clash]`
+
+* `Binding {id, keyCode, modifiers}`: Carbon modifier flags (cmd 256, shift 512, opt 2048, ctrl 4096), same as `KeyCombo`. `id` is the `ShortcutAction.rawValue` (`pushToTalk`, `stopAll`, `toggleCompanion`, `askAboutThis`).
+* `Clash {bindingID, owner, kind: .system|.app, suggestion: Binding?}`; one clash per binding. `suggestion` is a free ctrl-opt+letter combo.
+* System side: factory table of symbolic hotkeys (Spotlight cmd-space, input source ctrl-space, screenshots cmd-shift-3/4/5, Mission Control, Spaces…) overridden by `defaults export com.apple.symbolichotkeys -` (`SystemShortcuts.parse(Data?)`, disabled entries removed, bad/empty plist = factory table). App side: Raycast, Alfred, ChatGPT (opt-space), 1Password, Maccy, Rectangle, Magnet, only when the bundle exists in `/Applications` or `~/Applications`.
+* Check My Setup (role C doctor): call `ShortcutClash.check(DesktopShortcuts.shared.clashBindings)`; each `Clash` is a warning row: "`owner` also uses this shortcut".
+* UI: amber chip under the row in Settings › Shortcuts with a "Pick another" key button (`DesktopShortcuts.useSuggestion(for:)`). A clash is a warning only; the hotkey still registers.
+
+### Release verification (`scripts/verify_release.py <site dir> [--live URL] [--skip-gatekeeper]`)
+
+PASS/FAIL/SKIP table, exit 1 on any FAIL (2 for a missing dir). Checks: every `latest*.json` verifies with `scripts/update-public-key.pem`; sha256 of the tar, `BroBuddy.dmg`, `BroBuddy-Setup.exe`; dmg `spctl` "Notarized Developer ID" + `stapler validate`; the tar's `bin/mac/BroBuddyApp` equals the committed binary; `BroBuddy.app` `codesign --verify --deep --strict` with a Developer ID authority; no `/Users/` in shipped Mach-O files; no `mình` in the app binary; no `.env`/`.pem` (except `update-public-key.pem`)/`.key`/`.p8`/`provider-settings*`/`account.json` in the site or the tar; with `--live`, every site file is byte-identical to `URL/<path>`.
+
+## Wave 3: first run and health
+
+### Try before setup (app only)
+
+First launch shows a 60-second offline demo before any setup step (no permissions, no AI, no server): the 3D buddy waves, a pretend walkthrough on a fake "Photos" window (ring + card + "Your turn!", only the ringed button finishes it), a canned instant-command demo, then "Set up BroBuddy". Skippable; replayable from Settings › General › Setup & integrations and Help › Replay the 60-Second Demo. Nothing is executed.
+
+### Resumable setup (app only, `UserDefaults` key `brobuddy.setupProgress.v1`)
+
+```json
+{"completed":["language","name","ai"],"demoSeen":true,"aiTestedProvider":"claude_cli","voiceSkipped":false}
+```
+
+Steps in order: `language, name, ai, permissions, voice, shortcuts, done`. Setup opens at the first step not in `completed`. `ai` counts only after `POST /api/settings/router/test {"provider":<chosen>,"say_hi":true}` succeeds; picking another provider clears it. `permissions` counts only when `accessibility` and `screen` are granted; every return to the app re-reads TCC, and a revoked one of those two reopens the step. Only missing permissions show an Allow button (granted ones fold into one "Already allowed" line). `voice` follows the model file unless the user chose "Maybe later". No secrets are stored here.
+
+The Whisper model downloads to `<model>.part` and resumes with `Range: bytes=<part size>-` (206 appends, 200 starts over, 416 means complete); the finished file must match its SHA-256 before it replaces the model, and a mismatch deletes the part.
+
+### `GET /api/doctor` (master token only; device tokens 403)
+
+Query: `ai=0` skips the tiny AI generation (default on, 25 s cap), `network=0` skips the update-page fetch, `app_version=<VERSION>` compares the app with the server.
+
+```json
+{"overall":"warn","counts":{"ok":9,"warn":1,"fail":0,"skip":1},"generated_at":1797580000,
+ "checks":[{"id":"voice_model","status":"warn","title":"Voice model","title_vi":"Mô hình giọng nói",
+            "detail":"Not downloaded yet (492 MB). Typing still works.","detail_vi":"Chưa tải (492 MB). Gõ chữ vẫn dùng được.",
+            "fix":{"action":"download_voice","label":"Download voice model","label_vi":"Tải mô hình giọng nói"}}]}
+```
+
+`status` ∈ `ok | warn | fail | skip`, rows sorted worst first. Server check ids: `server` (running; running vs installed VERSION; app version), `loopback` (bind host), `ai` (router `normal` tier really answers), `screen_recording`, `accessibility`, `input_monitoring` (`CGPreflightListenEventAccess`, optional → warn), `voice_model` (present + SHA-256, hash cached by size+mtime), `disk` (<2 GB fail, <8 GB warn), `updates` (latest.json + .sig fetched from the release site and verified with the release key), `clock` (skew vs that response's `Date`; >2 min warn, >1 h fail), `keychain` (metadata-only `security find-generic-password` without `-w`: never decrypts, never prompts). The app adds `microphone`, `automation` (`AEDeterminePermissionToAutomateTarget`, never asks) and `shortcuts` (wave 1 clash checker), then recomputes `overall`.
+
+`fix.action` ∈ `open_pane` (with `url`, an `x-apple.systempreferences:` link), `restart_server`, `open_ai_settings`, `open_remote_access`, `open_shortcuts`, `download_voice`, `ask_microphone` (app only). Every string passes support redaction; no tokens, keys or home paths.
+
+CLI: `brobuddy doctor [--json] [--no-ai] [--offline] [--vi]` asks this endpoint with the token from `~/.brobuddy/server_token` (header only, never argv) and falls back to the checks it can run alone when the server is down. Exit 1 when anything is `fail`.
+
+### Support bundle (master token only; nothing is ever uploaded)
+
+`POST /api/support/preview` and `POST /api/support/bundle` take the same body (≤ 512 KB):
+
+```json
+{"crash_contents":false,"doctor":{…the report the app shows…},"app":{"version":"2026.12.17.1151-1176342f","settings":{"language":"en"}}}
+```
+
+Preview → `{"files":[{"name":"logs/server.stderr.log","bytes":201377,"about":"Server log (last 2000 lines)","about_vi":"…"}],"summary":"BroBuddy support info\n…"}` (`summary` is what "Copy support info" puts on the clipboard). Bundle → `application/zip` with `brobuddy-support/`: `README.txt`, `doctor.json`, `versions.json`, `settings.json` (server provider settings + app settings), `logs/server.stderr.log`, `logs/server.stdout.log`, `logs/brobuddy_server.log` (last 2000 lines each, when present), `logs/app.log` (last hour of `log show` for subsystem `com.brobuddy.app` / process `BroBuddyApp`, last 2000 lines), `crash-reports.txt` (BroBuddy/Jarvis crash report **names**), and `crashes/<name>` (first 256 KB of the 5 newest, redacted) only when `crash_contents` is true. Redaction: `security.secrets` rules and sensitive key names, plus e-mails, `key=value`/`Authorization:` credentials, any 32+ character opaque token (server/pairing tokens, Fish keys), the live server token, and home paths (`/Users/<you>` → `~`, other users → `/Users/<user>`). The app shows the file list first and saves with a save panel (default: Desktop).
+
+
+## Wave 3: reminders
+
+BroBuddy's own reminders (not Apple Reminders). Stored locally in `~/Library/Application Support/BroBuddy/reminders/reminders.json` (0600, atomic temp-file + fsync + rename). Older `reminder-*.json` files in that folder are imported once and left on disk. The server's scheduler fires them with the chat window closed, survives restarts (a fired reminder is advanced on disk before delivery, so it never fires twice) and fires anything that came due while the Mac slept / BroBuddy was off **once** on the next tick, marked `missed` (repeats then skip to their next time).
+
+Record (the wire shape; `remind_at` is derived, local `YYYY-MM-DD HH:MM`, for the morning briefing):
+
+```json
+{"id":"rem-1a2b3c4d","text":"drink water","due_at":"2026-12-16T14:20:00+09:00","remind_at":"2026-12-16 14:20",
+ "repeat":null,"active":true,"done":false,"created_at":"2026-12-16T14:00:00+09:00","last_fired_at":null,
+ "language":"en","source":"chat"}
+```
+
+`repeat`: `null` | `{"kind":"daily"|"weekdays","time":"07:00"}` | `{"kind":"weekly","time":"17:00","days":[0,3]}` (Monday = 0) | `{"kind":"interval","minutes":30}`. `due_at` is the next fire time (`null` = undated legacy note, never fires). A fired one-shot becomes `active:false` (kept until done/deleted); `source`: `chat` (instant command / app), `ai`, `app`, `legacy`.
+
+HTTP (master token only; device tokens get 403):
+
+| Call | Body | Result |
+|---|---|---|
+| `GET /api/reminders` | | `{"reminders":[…sorted: open by next time, then off, then done],"next_due":iso|null,"now":iso}` |
+| `POST /api/reminders` | `{"phrase":"remind me to … in 20 minutes"}` (the "remind me" may be omitted) or `{"text","when","repeat"?,"language"?}` | 201 `{"reminder":{…},"message":"Done! I'll remind you to …"}`; 422 when no task/time is found or the time passed |
+| `PATCH /api/reminders/{id}` | `{"active":bool}` | record; 409 when switching on a one-shot whose time passed |
+| `POST /api/reminders/{id}/snooze` | `{"minutes":5|10|15|30|60}` | record (snoozing a repeat returns a new one-off copy) |
+| `POST /api/reminders/{id}/done` | none | record (`done:true`; a repeat stays on) |
+| `DELETE /api/reminders/{id}` | | `{"deleted":id}` |
+
+Bodies are capped at 4 KB. WS server → clients:
+
+```json
+{"type":"reminder_due","id":"rem-1a2b3c4d","text":"submit homework","language":"vi","missed":true,
+ "scheduled_for":"2026-12-16T20:00:00+09:00","time_label":"20:00","repeat":null,
+ "line":"Lúc 20:00 có một lời nhắc bị lỡ: submit homework.","snooze_minutes":[5,10]}
+{"type":"reminders_changed"}
+```
+
+`line` is also spoken through the normal TTS path (`voice` event, `passive`). When no app is connected the server shows a macOS notification itself (`osascript`, text passed as argv). The Mac app pops the companion with a speech bubble (Snooze 5 / Snooze 10 / Done → the HTTP calls above), or posts a local notification when the companion is hidden.
+
+Phrases (EN + VI, accents optional; instant command, no model): "remind me to X in 20 minutes / at 8pm / tomorrow at 7 / tonight / on friday / on Dec 25 / every weekday at 7am / every 30 minutes", "nhắc tôi X lúc 8 giờ tối / sau 20 phút / 20 phút nữa / tối nay / chiều mai / sáng mai lúc 6 giờ 30 / thứ sáu / ngày 25/12 / mỗi ngày lúc 7 giờ sáng / các ngày trong tuần". An hour without am/pm is the next one that is still ahead ("at 7" at 2 PM = 7 PM). A time that passed today with no day said moves to tomorrow; with "today"/"sáng nay" it is refused. Wall-clock times follow DST (a 07:00 daily stays 07:00; a time in the spring-forward gap moves forward); "in N minutes" is real elapsed time. No task or no time → the request goes to the model.
+
+Tools: `create_reminder {text, when, repeat?, language?}` (SAFE: only BroBuddy's own file), `list_reminders`, `complete_reminder` / `delete_reminder` / legacy `set_reminder` (DANGEROUS, reversible), `clear_reminders` (DANGEROUS + requires_human: deleting everything always asks).
+
+## Wave 3: read my documents
+
+Local text extraction only: PDF (PDFKit via PyObjC; a small stdlib reader otherwise), `.docx` (zipfile + XML, split at manual and saved page breaks), `.txt/.md/.csv/.json/code` (UTF-8), `.rtf/.rtfd/.doc/.odt/.html` (`/usr/bin/textutil`). Images go to the vision path (`read_image`). Pages/Numbers/Keynote: "export as PDF". Refused before reading: every protected credential / private-data location of the gatekeeper (`.ssh`, `.aws`, Keychains, `.env`, `*.pem`, browser profiles, BroBuddy's own data …, checked on the written and the symlink-resolved path), > 50 MB, scanned PDFs with no text ("empty"), password-locked PDFs.
+
+Text goes into the prompt in chunks of ≤ 60,000 characters with `[p. N]` markers (`[part N]` ~3,000-character parts for unpaginated text) and the instruction to cite `(p. N)`; the rest is read with `read_document {pages:"13-"}`. **The text goes to the AI provider the user picked** (the app says so on the card).
+
+Drop a file (Mac app only): `{"type":"command","text":"what's the main point?","language":"en","documents":[{"path":"/Users/me/Essay.pdf"}]}` (max 3). Paths are honoured only on a master-token socket (a paired phone gets `error`). Dropping is the user's explicit choice, so no approval prompt; empty `text` means "Summarize this document with page citations." Server → clients per file:
+
+```json
+{"type":"document_reading","status":"reading","name":"Essay.pdf","kind":"pdf","pages":12,"paginated":true,"chars":31877}
+{"type":"document_reading","status":"refused","code":"sensitive","name":"id_rsa","message":"That file is in a protected place …"}
+```
+
+`code`: `not_found | sensitive | too_large | unsupported | empty | unreadable | locked`. The card never carries the folder path or any text.
+
+Tools: `read_document {path, pages?}` (DANGEROUS: always asks, reason "Read 'Essay.pdf' and send its text to your AI provider"; protected paths CRITICAL; output taints the run as untrusted content), `get_frontmost_document` (SAFE: `{path, app}` from the `AXDocument` of the front non-BroBuddy window; never a background window). "Summarize the doc I have open" = `get_frontmost_document` then `read_document` (asks).

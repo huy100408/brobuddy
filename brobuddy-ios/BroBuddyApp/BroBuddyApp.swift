@@ -70,6 +70,9 @@ public struct BroBuddyApp: App {
             #endif
         }
         #if os(macOS)
+        .commands { BuddyHelpCommands() }
+        #endif
+        #if os(macOS)
         MenuBarExtra {
             MenuBarView(bridge: .shared)
         } label: {
