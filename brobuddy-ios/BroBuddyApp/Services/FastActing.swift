@@ -81,6 +81,9 @@ struct PartialGate {
     private var last = ""
     private var sentAt: TimeInterval?
 
+    // Explicit: older Swift (CI) makes the memberwise init private because of the private vars.
+    init(interval: TimeInterval = 0.35) { self.interval = interval }
+
     mutating func shouldSend(_ text: String, at t: TimeInterval) -> Bool {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard clean.split(separator: " ").count >= 2, clean != last else { return false }
