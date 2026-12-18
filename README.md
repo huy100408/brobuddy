@@ -1,204 +1,161 @@
 <p align="center">
-  <img src="website/public/assets/brand/normal.png" alt="BroBuddy, a small half-beige, half-white character wearing navy headphones" width="160">
+  <img src="docs/assets/brobuddy-wave.gif" width="140" alt="BroBuddy, a small half-beige, half-white character with navy headphones, waving hello">
 </p>
 
 <h1 align="center">BroBuddy</h1>
 
+<p align="center"><b>A cute AI buddy for your Mac that shows you where to click, or clicks for you.</b></p>
+
 <p align="center">
-  <b>A cute, free, open-source AI buddy that sees your screen and works your Mac or PC.<br>It always asks before it does anything risky.</b>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1F85FF.svg"></a>
+  <img alt="macOS 13.3+ Apple silicon" src="https://img.shields.io/badge/macOS-13.3%2B%20Apple%20silicon-0B1221.svg">
+  <img alt="Local-first" src="https://img.shields.io/badge/local--first-no%20account-22A55B.svg">
+  <img alt="English and Vietnamese" src="https://img.shields.io/badge/EN%20%7C%20VI-bilingual-CBE4FF.svg">
+  <a href="https://huy100408.github.io/jarvis-install/"><img alt="Download" src="https://img.shields.io/badge/download-free-1F85FF.svg"></a>
 </p>
 
 <p align="center">
-  <a href="https://huy100408.github.io/jarvis-install/">Download</a> ·
-  <a href="docs/AI_SETUP.md">Set up your AI</a> ·
-  <a href="#build-from-source">Build from source</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a> ·
-  <a href="https://apps.apple.com/app/id6844074715">iPhone app</a>
+  <img src="docs/assets/brobuddy-hero.gif" width="640" alt="BroBuddy points at an Export button with a blue ring and a Click Export label. The cursor clicks it, the button turns to Done with sparkles, and BroBuddy cheers.">
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="macOS 13.3+ (Apple silicon) and Windows 10/11" src="https://img.shields.io/badge/macOS%2013.3%2B%20%7C%20Windows%2010%2F11-lightgrey.svg">
-</p>
+## What it does
 
-<p align="center">
-  <img src="docs/assets/brobuddy-hero.gif" width="640" alt="BroBuddy stands beside an Export Poster dialog, circles the Export button in blue and points at it with a Click Export label. The cursor comes in and clicks it, the button turns to Done with a burst of sparkles, and BroBuddy cheers, swooshes off and swoops back to point again.">
-</p>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/guide-me.gif" width="100%" alt="BroBuddy guides a walkthrough: step 1 click Export, step 2 pick PDF and Save, then a You did it card while he cheers."><br><b>Talk, it clicks.</b> Step-by-step help, right on your screen.</td>
+    <td width="50%"><img src="docs/assets/three-modes.gif" width="100%" alt="The mode switch moves from Do it to Show me first, with a countdown card before a click, to Just guide me."><br><b>You pick how.</b> Do it · Show me first · Just guide me.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/reminders.gif" width="100%" alt="BroBuddy pops up with a Drink water reminder, the cursor clicks Done and he cheers."><br><b>Reminders.</b> He pops up when it's time: snooze, or done.</td>
+    <td><img src="docs/assets/documents.gif" width="100%" alt="A PDF is dropped on BroBuddy, then he answers a question about it with page numbers."><br><b>Reads your files.</b> Drop a PDF or Word doc, get answers with pages.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/safety.gif" width="100%" alt="An approval card asks before deleting a file and the user clicks Deny. Then ctrl opt esc stops everything and the island says Stopped."><br><b>Asks first.</b> Risky steps wait for your OK; <kbd>ctrl</kbd> <kbd>opt</kbd> <kbd>esc</kbd> stops all.</td>
+    <td><img src="docs/assets/english-vietnamese.gif" width="100%" alt="The EN/VI switch slides and the same step card and greeting change between English and Vietnamese while BroBuddy waves."><br><b>English + Tiếng Việt.</b> Every screen, and his voice too.</td>
+  </tr>
+</table>
 
----
+## Get started
 
-## What is BroBuddy?
+1. **Download** from the [download page](https://huy100408.github.io/jarvis-install/), or in Terminal:
+   ```bash
+   curl -fsSL https://huy100408.github.io/jarvis-install/install.sh | bash
+   ```
+2. **Allow** Screen Recording and Accessibility when BroBuddy asks, so he can see and click.
+3. **Check** that everything works:
+   ```bash
+   brobuddy doctor
+   ```
 
-BroBuddy lives on your computer. You talk or type; it looks at your screen, clicks, types, runs
-commands, searches the web, and answers out loud in **English or Vietnamese**.
+## Bring your own AI
 
-- **Asks first.** Anything risky (passwords, payments, keychain, destructive commands) stops and
-  waits for your yes, on the desktop or from your iPhone.
-- **Runs on your own AI.** Claude Code, Codex, Ollama, LM Studio, or your own API key.
-- **Stays on your computer.** No account, no BroBuddy cloud, no tracking. Nothing leaves your
-  machine except what the AI you chose needs to answer you.
-- **Free and open source.** MIT licensed. Read it, change it, build it yourself.
+**Claude Code** · **Codex** · **Ollama** · **LM Studio** · **your own API key**. Pick one in Settings; guide: [docs/AI_SETUP.md](docs/AI_SETUP.md).
 
-It was made by [Brian Nguyen](https://github.com/huy100408).
+## Private by design
 
-> **Screenshots** — TODO: add current captures to `docs/screenshots/` (HUD, approval card, settings,
-> iPhone app) and link them here. The old files in that folder are from an earlier version and
-> should not be reused.
+- 🏠 **Runs on your Mac.** No account, no BroBuddy cloud, no analytics.
+- 🤖 **Only your AI sees your stuff.** Messages (and screenshots when he needs to look) go to the AI you picked. Ollama and LM Studio keep it all local.
+- 🔑 **Keys stay in the Keychain.** Save or remove them; they are never shown again.
+- 🗂️ **Your data stays in your folders.** Chats, memory and settings live in `~/.brobuddy`.
 
-## Download
+Full details: [privacy page](https://huy100408.github.io/jarvis-install/privacy.html) · [Tiếng Việt](https://huy100408.github.io/jarvis-install/vi/quyen-rieng-tu.html).
 
-| | |
-|---|---|
-| **Mac** (Apple silicon, macOS 13.3 or later) | `BroBuddy.dmg` from the [download page](https://huy100408.github.io/jarvis-install/), or in Terminal: `curl -fsSL https://huy100408.github.io/jarvis-install/install.sh \| bash` |
-| **Windows** (10 or 11, 64-bit) | `BroBuddy-Setup.exe` from the [download page](https://huy100408.github.io/jarvis-install/), or in PowerShell: `irm https://huy100408.github.io/jarvis-install/install.ps1 \| iex` |
-| **iPhone / iPad** | [App Store](https://apps.apple.com/app/id6844074715): chat in the cloud, or pair with your laptop |
+## Safe by default
 
-Step-by-step guides: [Mac](https://huy100408.github.io/jarvis-install/guides/install-brobuddy-mac.html) ·
-[Windows](https://huy100408.github.io/jarvis-install/guides/install-brobuddy-windows.html) ·
-[Tiếng Việt](https://huy100408.github.io/jarvis-install/vi/huong-dan-cai-dat.html).
-Installers check a signed manifest and a SHA-256 before installing anything.
+- ✋ **Approval first.** Passwords, payments, deleting files and shell commands stop and wait for **Approve** or **Deny**.
+- 🛑 **Stop anytime.** <kbd>esc</kbd> stops a walkthrough or preview; <kbd>ctrl</kbd> <kbd>opt</kbd> <kbd>esc</kbd> stops everything.
+- 🔒 **Secrets never reach the AI.** Secure Input types them straight into the field.
 
-On first run on a Mac, allow **Screen Recording** and **Accessibility** in System Settings,
-Privacy & Security. BroBuddy needs both to see and to act.
+More: [SECURITY.md](SECURITY.md).
 
-Everyday commands: `brobuddy launch`, `brobuddy status`, `brobuddy update`, `brobuddy uninstall`.
+<details>
+<summary><b>More install options</b> (Windows, iPhone, voices)</summary>
 
-## Pick your AI
+- **Windows 10/11:** `BroBuddy-Setup.exe` from the [download page](https://huy100408.github.io/jarvis-install/), or `irm https://huy100408.github.io/jarvis-install/install.ps1 | iex` in PowerShell.
+- **Guides:** [Mac](https://huy100408.github.io/jarvis-install/guides/install-brobuddy-mac.html) · [Windows](https://huy100408.github.io/jarvis-install/guides/install-brobuddy-windows.html) · [Tiếng Việt](https://huy100408.github.io/jarvis-install/vi/huong-dan-cai-dat.html).
+- **iPhone / iPad:** the [App Store app](https://apps.apple.com/app/id6844074715) can pair with your Mac to see its screen and approve requests. The Mac never needs it.
+- Installers check a signed manifest and a SHA-256 before installing anything.
+- Everyday commands: `brobuddy launch`, `brobuddy status`, `brobuddy doctor`, `brobuddy update`, `brobuddy uninstall`.
+- Voices: Kokoro (English) and VieNeu-TTS (Vietnamese) run on your Mac. If you add your own Fish Audio key, the text to speak goes to Fish Audio.
 
-BroBuddy has no built-in model and no account. In Settings, choose one:
+</details>
 
-| Option | What you need |
-|---|---|
-| **Claude Code** | The official `claude` command-line tool, signed in with your own subscription |
-| **Codex CLI** | The official `codex` command-line tool, signed in with your own subscription |
-| **Ollama** | [Ollama](https://ollama.com) running locally, with a model that supports tools and images for best results |
-| **LM Studio** | [LM Studio](https://lmstudio.ai) with its local server turned on |
-| **Your own key** | Any OpenAI-compatible or Anthropic-compatible endpoint plus its API key |
-
-Local models (Ollama, LM Studio) keep everything on your computer. Claude Code, Codex and API keys
-send your messages, and screenshots when BroBuddy needs to look, to that provider under your own
-account. Details and troubleshooting: [docs/AI_SETUP.md](docs/AI_SETUP.md).
-
-## Privacy
-
-- No accounts, no sign-in, no analytics, no telemetry on the desktop.
-- Chats, memory, settings and logs stay in `~/.brobuddy` and `~/Library/Application Support/BroBuddy`.
-- API keys you add live in the macOS Keychain.
-- The update check asks GitHub Pages for the latest version number. That is the only request BroBuddy
-  makes by itself.
-- The live-screen stream to your iPhone goes straight from your computer to your phone over your local
-  network or Tailscale, and only after you turn remote access on and pair a device.
-
-The full text is in [legal/terms.md](legal/terms.md).
-
-## The iPhone app
-
-The iPhone and iPad app is separate from the desktop software. It can chat with an AI in the cloud
-(sign in with Apple or Google, with a free daily limit), or **pair with your laptop** to show its live
-screen, talk to it, approve requests and type passwords with Secure Input. The desktop never needs the
-phone or the cloud. The iPhone source lives in [`brobuddy-ios`](brobuddy-ios).
-
-## Security model
-
-BroBuddy can control your computer, so safety is the core of the design. The short version:
-
-- **Human-in-the-Loop approvals.** Every tool call passes `SecurityGatekeeper` before anything
-  happens. Passwords, keys, 2FA codes, keychain, SSH keys, destructive shell commands, and payment
-  buttons pause and ask. You see an approval card with **Approve**, **Deny** or **Secure Input**.
-- **Secure Input.** Secrets you type go straight to the field, never to the AI, never to logs.
-- **Prompt-injection shield.** After untrusted content (a web page, an email, on-screen text) enters a
-  run, network and code-execution calls need a person.
-- **Loopback by default.** The local server listens on `127.0.0.1`, checks Host and Origin, and uses
-  tokens that are never accepted from URLs. Other devices pair with a one-time code and get their own
-  revocable token.
-- **Signed updates.** RSA-3072 signed manifests, hash checks, and no silent downgrades.
-
-It is not a sandbox: shell commands run with your user's rights, and the risk rating is heuristic.
-Read every approval. Details and how to report a problem: [SECURITY.md](SECURITY.md),
-[docs/AUTH.md](docs/AUTH.md).
-
-## Build from source
-
-You need an Apple silicon Mac on macOS 13.3 or later, Xcode 16 or newer (Swift 6 toolchain),
-Python 3.12 and Node 20 or newer.
-
-```bash
-git clone https://github.com/huy100408/brobuddy.git
-cd brobuddy
-
-# 1. Python: the agent (brobuddy-core) and the local server (brobuddy-server)
-python3.12 -m venv .venv312
-.venv312/bin/pip install -e "brobuddy-core[macos,dev]" -e "brobuddy-server[dev]"
-
-# 2. Run the tests
-R=$PWD
-env -u PYTHONPATH PYTHONPATH=$R/brobuddy-core/src:$R/brobuddy-server/src \
-  .venv312/bin/python -m pytest -q brobuddy-core/tests brobuddy-server/tests -p no:cacheprovider
-
-# 3. Start the local server (port 20129, loopback only)
-.venv312/bin/python -m brobuddy_server serve
-
-# 4. The Mac app (SwiftUI): fetch the pinned whisper.cpp framework, build, test
-cd brobuddy-ios
-./scripts/fetch_whisper.sh
-swift build -c release --product BroBuddyApp
-swift test
-```
-
-`./build_mac_app.sh` in `brobuddy-ios` packages the app as `/Applications/BroBuddy.app`.
-The website (`website/`) is `npm ci && npm run build`. Voices (Kokoro for English, VieNeu-TTS for
-Vietnamese) are installed by `scripts/brobuddy install-package`, or on demand.
-On Windows, the installer is built from `windows/BroBuddySetup.nsi` (NSIS); `install.ps1` is the
-one-line installer.
-
-## What is in the repo
+<details>
+<summary><b>How it works</b> (architecture and security model)</summary>
 
 | Folder | What it is |
 |---|---|
-| [`brobuddy-core`](brobuddy-core) | Python desktop agent: screen capture, mouse/keyboard, the approval gate, local voices |
-| [`brobuddy-server`](brobuddy-server) | FastAPI + WebSocket server on port `20129`, the web HUD, pairing |
-| [`brobuddy-ios`](brobuddy-ios) | SwiftUI app for Mac, iPhone and iPad |
-| [`website`](website) | The three.js download site (English and Vietnamese) |
-| [`voice-server`](voice-server) | Optional Vietnamese voice service for the iPhone app |
-| [`docs`](docs) | Architecture, AI setup, auth, release process |
+| [`brobuddy-core`](brobuddy-core) | Python agent: screen capture, mouse/keyboard, the approval gate, local voices |
+| [`brobuddy-server`](brobuddy-server) | FastAPI + WebSocket server on `127.0.0.1:20129`, pairing |
+| [`brobuddy-ios`](brobuddy-ios) | SwiftUI app for Mac, iPhone and iPad, with the three.js 3D buddy |
+| [`website`](website) | The download site (English and Vietnamese) |
+| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), [AI setup](docs/AI_SETUP.md), [auth](docs/AUTH.md), release process |
 
-## Roadmap
+- **Human-in-the-loop.** Every tool call passes `SecurityGatekeeper` first. Risky ones are never auto-approved.
+- **Prompt-injection shield.** After untrusted content (a web page, an email, on-screen text) enters a run, network and code-execution calls need a person.
+- **Loopback only.** The server listens on `127.0.0.1`, checks Host and Origin, and never takes tokens from URLs. Paired devices get their own revocable token.
+- **Signed updates.** RSA-3072 signed manifests, hash checks, no silent downgrades.
+- The update check asks GitHub Pages for the latest version number: the only request BroBuddy makes by itself.
 
-No dates, just honest direction. Some of these already show on the website as "coming in the next
-release".
+It is not a sandbox: shell commands run with your user's rights and the risk rating is heuristic. Read every approval.
 
-- Ask-where: point at a control and circle it, then click only if you say yes
-- Screen-drawing guidance: a lasso and numbered pins on your real screen
-- Watch-and-Learn macros: record once, replay on request
-- Skill packs (`.buddy` files)
-- More polish for Windows and more AI options
-- Better docs and more tests
+</details>
 
-Ideas and bug reports are welcome: [issues](https://github.com/huy100408/brobuddy/issues).
+<details>
+<summary><b>Build from source</b></summary>
 
-## Contributing
+Apple silicon Mac on macOS 13.3+, Xcode 16+ (Swift 6), Python 3.12, Node 20+.
 
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Small,
-focused pull requests are the easiest to review.
+```bash
+git clone https://github.com/huy100408/brobuddy.git && cd brobuddy
 
-## Credits
+# Python: the agent and the local server
+python3.12 -m venv .venv312
+.venv312/bin/pip install -e "brobuddy-core[macos,dev]" -e "brobuddy-server[dev]"
+R=$PWD; env -u PYTHONPATH PYTHONPATH=$R/brobuddy-core/src:$R/brobuddy-server/src \
+  .venv312/bin/python -m pytest -q brobuddy-core/tests brobuddy-server/tests -p no:cacheprovider
+.venv312/bin/python -m brobuddy_server serve   # port 20129, loopback only
 
-Built by **Brian Nguyen**. Thanks to the open-source projects BroBuddy stands on,
-listed with their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): three.js, Lenis, GSAP,
-whisper.cpp, Kokoro, VieNeu-TTS, FastAPI, pydantic and many more.
+# The Mac app
+cd brobuddy-ios && ./scripts/fetch_whisper.sh
+swift build -c release --product BroBuddyApp && swift test
+./build_mac_app.sh   # packages /Applications/BroBuddy.app
+```
 
-## License
+The website is `npm ci && npm run build` in `website/`. The README GIFs are rebuilt from the real 3D model
+and app cards by `scripts/readme_media/build.py` (the hero: `brobuddy-ios/scripts/companion3d/hero.mjs`).
 
-[MIT](LICENSE), Copyright (c) 2026 Brian Nguyen (huy100408). The BroBuddy name and mascot are Brian's;
-please do not present a fork as the official BroBuddy. Third-party components keep their own licenses. The terms in [legal/terms.md](legal/terms.md) cover use of the app and download site only; the software license is the MIT License alone and the terms add no conditions to it.
+</details>
 
----
+<details>
+<summary><b>Contributing and FAQ</b></summary>
 
-### Tiếng Việt
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Small, focused pull requests
+are easiest to review. Ideas and bugs: [issues](https://github.com/huy100408/brobuddy/issues).
 
-**BroBuddy** là trợ lý AI miễn phí, mã nguồn mở, chạy ngay trên máy Mac và Windows. BroBuddy nhìn màn
-hình, thao tác bằng chuột, bàn phím và dòng lệnh, đọc to bằng giọng tiếng Việt hoặc tiếng Anh, và luôn
-hỏi trước khi làm việc có rủi ro. Không có tài khoản, không có đám mây của BroBuddy: bạn dùng AI của
-riêng bạn (Claude Code, Codex, Ollama, LM Studio hoặc khóa API). Tải về và xem hướng dẫn tại
-[trang tải](https://huy100408.github.io/jarvis-install/vi/). Ứng dụng iPhone có trên
-[App Store](https://apps.apple.com/app/id6844074715). BroBuddy do Brian Nguyen xây dựng.
+- **Does it cost money?** BroBuddy is free. Your AI may have its own plan, or run free and local with Ollama or LM Studio.
+- **Does it need the internet?** Only if the AI you pick is online.
+- **Can it act without asking?** Anything risky always waits for you, in every mode.
+
+</details>
+
+<details>
+<summary><b>Tiếng Việt</b></summary>
+
+**BroBuddy** là bạn AI dễ thương, miễn phí, mã nguồn mở cho máy Mac. BroBuddy chỉ cho bạn chỗ cần bấm hoặc
+tự bấm giúp, nhắc việc, đọc tài liệu và trả lời kèm số trang, nói được tiếng Việt và tiếng Anh, và luôn hỏi
+trước khi làm việc có rủi ro. Không có tài khoản, không có đám mây của BroBuddy: bạn dùng AI của riêng bạn
+(Claude Code, Codex, Ollama, LM Studio hoặc khóa API). Tải về và xem hướng dẫn tại
+[trang tải](https://huy100408.github.io/jarvis-install/vi/), quyền riêng tư tại
+[trang này](https://huy100408.github.io/jarvis-install/vi/quyen-rieng-tu.html).
+
+</details>
+
+## Credits and license
+
+Built by **Brian Nguyen**. Thanks to three.js, whisper.cpp, Kokoro, VieNeu-TTS, FastAPI and many more:
+see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+[MIT](LICENSE), Copyright (c) 2026 Brian Nguyen (huy100408). The BroBuddy name and mascot are Brian's; please
+don't present a fork as the official BroBuddy. Third-party components keep their own licenses.
+[legal/terms.md](legal/terms.md) covers the app and download site only and adds no conditions to the MIT License.
