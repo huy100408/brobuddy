@@ -49,6 +49,7 @@ def tools_prompt(tools: list[dict] | None) -> str:
         "## Using tools",
         "You can ask the app to run tools. To call a tool, write one block per call, exactly like this:",
         f'{OPEN}{{"name": "tool_name", "arguments": {{"arg": "value"}}}}{CLOSE}',
+        "Arguments are shown as name:type (name? = optional, a|b = one of, =x default). "
         "Rules: the block must be valid JSON; use only the tools listed below; you may write a short "
         "sentence before the block(s) but nothing after the last block; after a tool call STOP and wait: "
         "the result comes back next as <tool_result id=\"...\">. Never invent a result and never claim "
@@ -62,8 +63,38 @@ def tools_prompt(tools: list[dict] | None) -> str:
         if not name:
             continue
         description = " ".join(description.split())[:400]
-        lines.append(f"- {name}: {description} parameters={json.dumps(schema, separators=(',', ':'), ensure_ascii=False)[:1800]}")
+        lines.append(f"- {name}({_signature(schema)}): {description}")
     return "\n".join(lines)
+
+
+def _signature(schema: Any) -> str:
+    """Compact argument list, e.g. ``x:int, button?:left|right=left (Mouse button)``. A third of the JSON size;
+    the full JSON is kept for nested shapes the short form can't show."""
+    if not isinstance(schema, dict) or not isinstance(schema.get("properties"), dict):
+        return ""
+    required = set(schema.get("required") or ())
+    out = []
+    for key, prop in schema["properties"].items():
+        prop = prop if isinstance(prop, dict) else {}
+        kind = prop.get("type", "any")
+        items = prop.get("items")
+        simple_items = isinstance(items, dict) and set(items) <= {"type"} and isinstance(items.get("type"), str)
+        if isinstance(prop.get("enum"), list):
+            kind = "|".join(map(str, prop["enum"]))
+        elif set(prop) - {"type", "description", "default", "items"} or (kind == "array" and not simple_items):
+            kind = json.dumps({k: v for k, v in prop.items() if k not in ("description", "default")},
+                              separators=(",", ":"), ensure_ascii=False)[:1800]
+        elif kind == "array":
+            kind = f"{items['type']}[]"
+        elif isinstance(kind, list):
+            kind = "|".join(map(str, kind))
+        part = f"{key}{'' if key in required else '?'}:{kind}"
+        if "default" in prop:
+            part += f"={json.dumps(prop['default'], ensure_ascii=False)}"
+        if prop.get("description"):
+            part += f" ({' '.join(str(prop['description']).split())[:120]})"
+        out.append(part)
+    return ", ".join(out)
 
 
 def render_conversation(messages: list[dict]) -> tuple[str, list[dict]]:

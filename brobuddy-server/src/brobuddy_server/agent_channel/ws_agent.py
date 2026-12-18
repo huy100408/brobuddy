@@ -57,8 +57,12 @@ class AgentWebSocketManager:
             "agent_ready": self.agent is not None,
             "pending_approvals": len(self.approvals.get_pending_requests()),
             "mode": _status_mode(),
+            "approval_mode": self._approval_mode(),
         }
         await websocket.send_text(json.dumps(status_msg))
+
+    def _approval_mode(self) -> str:
+        return getattr(getattr(self.agent, "gatekeeper", None), "approval_mode", "auto")
 
     async def disconnect(self, websocket: WebSocket) -> None:
         """Unregister an agent client connection."""
@@ -74,6 +78,8 @@ class AgentWebSocketManager:
         """Broadcast a structured JSON payload to all active agent clients."""
         if payload.get("type") == "status" and "mode" not in payload:
             payload = {**payload, "mode": _status_mode()}  # wave 2: every status carries the run mode
+        if payload.get("type") == "status" and "approval_mode" not in payload:
+            payload = {**payload, "approval_mode": self._approval_mode()}  # wave 5
         text = json.dumps(payload)
         async with self._lock:
             clients = list(self._connections)
@@ -95,6 +101,10 @@ class AgentWebSocketManager:
         from brobuddy_server.agent_channel import guide_ws
         if msg_type in guide_ws.GUIDE_MESSAGES:  # wave 2 guide mode and walkthroughs
             await guide_ws.handle(self, websocket, msg_type, data)
+            return
+        from brobuddy_server.agent_channel import fast_ws
+        if msg_type in fast_ws.FAST_MESSAGES:  # wave 5 speed setting and act-while-talking
+            await fast_ws.handle(self, websocket, msg_type, data)
             return
 
         # 1. Text Command from User
@@ -167,6 +177,9 @@ class AgentWebSocketManager:
                 await websocket.send_text(json.dumps({"type": "error", "message": "Agent core not initialized"}))
                 return
 
+            if shown is None and not data.get("documents"):
+                from brobuddy_server.agent_channel import fast_ws
+                command_text, shown = await fast_ws.adjust_command(self, command_text, language)
             async with self._dispatch_lock:
                 await self._cancel_current()
                 pause = self._pause()
@@ -239,6 +252,23 @@ class AgentWebSocketManager:
             pause = self._pause()
             if pause is not None:
                 pause.configure(quiet_s=data.get("quiet_s"), enabled=data.get("enabled"))
+        elif msg_type == "set_approval_mode":
+            # Wave 5: Auto / Safe / Full Control. Only this Mac's own app may change it.
+            from brobuddy_server.auth import MASTER
+            settings = getattr(self.server_state, "provider_settings", None)
+            mode = data.get("mode")
+            if getattr(websocket.state, "auth_kind", None) != MASTER:
+                await websocket.send_text(json.dumps({"type": "error", "message": "Only the BroBuddy app on this Mac can change the approval mode."}))
+            elif settings is None or mode not in ("auto", "safe", "full"):
+                await websocket.send_text(json.dumps({"type": "error", "message": "Unknown approval mode."}))
+            else:
+                try:
+                    settings.set_approval_mode(mode)
+                except Exception:
+                    logger.exception("set_approval_mode failed")
+                    await websocket.send_text(json.dumps({"type": "error", "message": "Could not save the approval mode."}))
+                else:
+                    await self.broadcast_json({"type": "approval_mode", "approval_mode": mode})
         elif msg_type == "preview_response":
             gatekeeper = getattr(self.agent, "gatekeeper", None)
             preview = getattr(gatekeeper, "preview", None)
@@ -415,7 +445,7 @@ class AgentWebSocketManager:
                 kwargs["mode"] = normalize(mode)  # this command only; the chat's mode is unchanged
             final_answer = await self.agent.execute_task(prompt, **kwargs)
             if not final_answer or not str(final_answer).strip():
-                raise RuntimeError("The agent returned no result. The task did not complete, Sir.")
+                raise RuntimeError("The agent returned no result. The task did not complete.")
             summary = str(final_answer)
             await self.broadcast_json({
                 "type": "task_completed",
@@ -435,7 +465,7 @@ class AgentWebSocketManager:
                 "prompt": prompt,
                 "error": str(e),
             })
-            failure_text = (("Tôi chưa làm được yêu cầu này. " if language == "vi" else "I couldn't finish that request, Sir. ")
+            failure_text = (("Tôi chưa làm được yêu cầu này. " if language == "vi" else "I couldn't finish that request. ")
                             + str(e))
             narrator = getattr(self.agent, "_say", None)
             if narrator is not None:

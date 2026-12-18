@@ -84,6 +84,7 @@ class CodexCliClient(CliClient):
                 run.text(item["text"])
         elif kind == "turn.completed":
             run.done = True
+            run.note_usage(event.get("usage"))
         elif kind == "turn.failed":
             run.done = True
             run.error = classify(str((event.get("error") or {}).get("message", "")), run.stderr)

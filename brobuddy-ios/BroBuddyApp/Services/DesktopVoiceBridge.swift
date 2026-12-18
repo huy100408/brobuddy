@@ -129,9 +129,23 @@ final class DesktopVoiceBridge: ObservableObject {
             self?.toolStep = Self.toolStep(in: items)
         }.store(in: &cancellables)
 
-        DesktopShortcuts.shared.handlers[.pushToTalk] = ({ [weak self] in self?.beginTalk() },
+        DesktopShortcuts.shared.handlers[.pushToTalk] = ({ [weak self] in self?.beginTalk(fromHotkey: true) },
                                                           { [weak self] in self?.endTalk() })
+        DesktopShortcuts.shared.handlers[.talkSession] = ({ [weak self] in self?.talkSessionPressed() }, {})
+        // Act while talking: partial transcripts go to the server while push to talk is held, or after
+        // the wake word in hands-free mode (never everything the room says).
+        speech.$liveTranscript.receive(on: RunLoop.main).sink { [weak self, weak speech] heard in
+            guard let self, let speech else { return }
+            let lower = heard.lowercased()
+            if self.isTalking || (speech.isHandsFreeMode && (lower.contains("brobuddy") || lower.contains("bro buddy"))) {
+                FastSession.shared.heard(heard)
+            }
+        }.store(in: &cancellables)
         applyHotkey()
+        Task { [weak self] in
+            await DesktopShortcuts.shared.refreshClashes() // ctrl Space goes live only when macOS doesn't use it
+            self?.applyHotkey()
+        }
     }
 
     nonisolated static func toolStep(in items: [HUDFeedItem]) -> HUDFeedItem? {
@@ -170,7 +184,12 @@ final class DesktopVoiceBridge: ObservableObject {
 
     /// Start listening. startListening() itself cuts off any reply being spoken
     /// (via brobuddyUserStartedSpeaking), so no separate interrupt is sent here.
-    func beginTalk() {
+    func beginTalk(fromHotkey: Bool = false) {
+        // No ctrl Space session key on this Mac: push to talk is the session key, so pressing it while
+        // BroBuddy works stops that run first (Skydive: the same key halts it), then listens.
+        if fromHotkey, !isTalking, status == .thinking, !DesktopShortcuts.shared.talkSessionUsable {
+            agent?.sendJSON(["type": "cancel"])
+        }
         guard speech != nil, !isTalking else {
             if speech == nil { detachIfServicesGone() }
             return
@@ -194,7 +213,10 @@ final class DesktopVoiceBridge: ObservableObject {
             guard let speech = self?.speech, self?.talkGeneration == generation else { return }
             if let cmd = await speech.stopListening()?.trimmingCharacters(in: .whitespacesAndNewlines),
                !cmd.isEmpty, self?.talkGeneration == generation {
+                FastSession.shared.utteranceEnded(sent: true)
                 self?.send?(cmd)
+            } else {
+                FastSession.shared.utteranceEnded(sent: false) // undo an app opened while talking
             }
         }
     }
@@ -202,6 +224,7 @@ final class DesktopVoiceBridge: ObservableObject {
     /// Stop everything: drop the push-to-talk turn without sending what was heard.
     func cancelTalk() {
         talkGeneration += 1
+        if isTalking { FastSession.shared.utteranceEnded(sent: false) }
         isTalking = false
         talkChain = nil
     }
@@ -254,6 +277,15 @@ final class DesktopVoiceBridge: ObservableObject {
         isTalking ? endTalk() : beginTalk()
     }
 
+    /// Talk to BroBuddy (ctrl Space): press to talk, again to send; while BroBuddy works, stop it.
+    func talkSessionPressed() {
+        switch TalkSessionKey.press(listening: isTalking, busy: status == .thinking) {
+        case .listen: beginTalk()
+        case .send: endTalk()
+        case .stop: DesktopSessionServices.shared.stopEverything()
+        }
+    }
+
     private func enqueueTalkStep(_ step: @escaping @MainActor () async -> Void) {
         let previous = talkChain
         talkChain = Task { @MainActor in
@@ -274,7 +306,9 @@ final class DesktopVoiceBridge: ObservableObject {
     }
 
     func applyHotkey() {
-        hotkeyAvailable = DesktopShortcuts.shared.setLive(.pushToTalk, !hotkeyPaused && isAttached)
+        let shortcuts = DesktopShortcuts.shared
+        hotkeyAvailable = shortcuts.setLive(.pushToTalk, !hotkeyPaused && isAttached)
+        shortcuts.setLive(.talkSession, !hotkeyPaused && isAttached && shortcuts.talkSessionUsable)
     }
 }
 #endif

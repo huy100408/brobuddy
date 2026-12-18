@@ -10,7 +10,7 @@ private final class IslandPanel: NSPanel {
 
 private enum IslandMetrics {
     static let collapsed = CGSize(width: 320, height: 50)
-    static let expanded = CGSize(width: 460, height: 310)
+    static let expanded = CGSize(width: 460, height: 384) // wave 5: + the approval switch and both captions
     static let corner: CGFloat = 25
     static let autoHide: TimeInterval = 6
 }
@@ -34,6 +34,7 @@ final class IslandPanelController: ObservableObject {
         if panel == nil {
             let panel = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.level = .statusBar
+            panel.sharingType = .none // never in BroBuddy's own screenshots
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
             panel.isOpaque = false
             panel.backgroundColor = .clear
@@ -231,6 +232,8 @@ private struct IslandView: View {
     @ObservedObject var look = ScreenLookIndicator.shared
     @ObservedObject var shortcuts = DesktopShortcuts.shared
     @ObservedObject var guide = GuideSession.shared
+    @ObservedObject var approval = ApprovalModeStore.shared
+    @ObservedObject var fast = FastSession.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("jarvis.appLanguage") private var language = "en"
 
@@ -265,7 +268,10 @@ private struct IslandView: View {
         // Grey only for the hint and offline; a real reply stays in full ink.
         let quiet = state.mood == .offline || (state.mood == .idle && bridge.lastReply.isEmpty)
         // Expanded, the last reply is already the bubble below; a cut-off copy above it reads broken.
-        let title = controller.expanded && state.mood == .idle && !bridge.lastReply.isEmpty ? "BroBuddy" : state.text
+        // Wave 5: while BroBuddy works on screen, the title is the step it is doing right now.
+        let ticking = bridge.status == .thinking && !fast.ticker.isEmpty && [.thinking, .working, .success, .error].contains(state.mood)
+        let title = ticking ? (fast.ticker.current?.label(vi: vi) ?? state.text)
+            : controller.expanded && state.mood == .idle && !bridge.lastReply.isEmpty ? "BroBuddy" : state.text
         return Button { controller.toggleExpanded() } label: {
             HStack(spacing: 10) {
                 IslandFace(mood: state.mood, meter: bridge.levelMeter, reduceMotion: reduceMotion, hidden: !controller.shown)
@@ -287,6 +293,15 @@ private struct IslandView: View {
                         EscHint(text: IslandMood.pausedHint(kind, vi: vi), twice: true)
                             .minimumScaleFactor(0.85)
                             .transition(.opacity)
+                    } else if ticking && fast.takeOverHint {
+                        HStack(spacing: 5) {
+                            Image(systemName: "computermouse.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Buddy.accent)
+                            Text(FastSession.takeOverText(vi: vi)).font(Buddy.text(11, .semibold)).foregroundStyle(Buddy.inkSoft)
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .transition(.opacity)
+                    } else if ticking && fast.ticker.steps.count > 1 {
+                        ActionTickerLine(ticker: fast.ticker, vi: vi).transition(.opacity)
                     } else if look.isLooking && state.mood != .stopped {
                         HStack(spacing: 5) {
                             KeyCaps(combo: shortcuts.binding(.stopAll), small: true, tint: Buddy.inkSoft)
@@ -301,6 +316,7 @@ private struct IslandView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if approval.mode == .full { FullControlBadge(vi: vi).transition(.scale.combined(with: .opacity)) }
                 Group {
                     if state.mood == .paused {
                         // A coffee cup, not a pause button: he is waiting, nothing to press here.
@@ -452,7 +468,10 @@ private struct IslandView: View {
             }
             }
             VStack(alignment: .leading, spacing: 6) {
+                ModeCaption.help(vi: vi)
                 GuideModePicker(mode: guide.mode, vi: vi, fill: true) { guide.setMode($0) }
+                ModeCaption.ask(vi: vi).padding(.top, 4)
+                ApprovalModeRow(vi: vi)
                 HStack(spacing: 8) {
                 Text(guide.mode.blurb(vi: vi)).font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkSoft)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -486,13 +505,13 @@ private struct ModeBadge: View {
         // A quiet status line, not a button: no fill, no border, grey icon and words.
         HStack(spacing: 4) {
             Image(systemName: mode.icon).font(.system(size: 9, weight: .bold))
-            Text(vi ? "Chế độ:" : "Mode:").font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkHint)
+            Text(vi ? "Cách giúp:" : "Action:").font(Buddy.text(11, .medium)).foregroundStyle(Buddy.inkHint)
             Text(mode.title(vi: vi)).font(Buddy.text(11, .bold)).lineLimit(1)
         }
         .foregroundStyle(Buddy.inkSoft)
         .help(mode.blurb(vi: vi))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((vi ? "Chế độ: " : "Mode: ") + mode.title(vi: vi))
+        .accessibilityLabel((vi ? "Cách giúp: " : "Action: ") + mode.title(vi: vi))
     }
 }
 

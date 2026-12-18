@@ -84,6 +84,8 @@ struct ActionPreview: Equatable {
     /// Quartz points; nil when the server only knows screenshot pixels or a label.
     let target: CGRect?
     let holdMs: Int
+    /// Full Control, can't be undone (empty Trash, send, log out…): the card turns coral.
+    var loud = false
 
     func sentence(vi: Bool) -> String {
         guard !label.isEmpty else { return vi ? "Sắp làm bước tiếp theo" : "About to do the next step" }
@@ -173,7 +175,8 @@ enum GuideWire {
             let target = o["target"] as? [String: Any] ?? [:]
             let screen = (target["space"] as? String ?? "screen") == "screen"
             return .preview(ActionPreview(id: id, tool: text(o, "tool", 40), label: text(o, "friendly_label", 120),
-                                          target: screen ? area(target) : nil, holdMs: hold))
+                                          target: screen ? area(target) : nil, holdMs: hold,
+                                          loud: isBool(o["loud"]) && o["loud"] as? Bool == true))
         case "paused":
             return .paused(PauseKind(rawValue: text(o, "kind")) ?? .mouse)
         case "resumed":

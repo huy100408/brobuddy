@@ -99,7 +99,7 @@ async def test_set_mode_is_broadcast_and_every_status_carries_the_mode(tmp_path)
     out = sent(ws)
     assert {"type": "mode", "mode": "guide", "conversation_id": ""} in out
     assert {"type": "error", "message": "Unknown mode"} in out
-    assert out[-1] == {"type": "status", "status": "idle", "mode": "guide"}
+    assert out[-1] == {"type": "status", "status": "idle", "mode": "guide", "approval_mode": "auto"}
 
     await manager._run_agent_task("where is export", "en", "", "preview")
     assert agent.kwargs["mode"] == "preview" and modes.STORE.get("") == "guide"  # per-command only

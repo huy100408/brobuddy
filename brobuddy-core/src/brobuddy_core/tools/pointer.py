@@ -7,7 +7,7 @@ import math
 import struct
 import time
 
-from brobuddy_core import pause
+from brobuddy_core import pause, self_aside
 from brobuddy_core.security import sensitive as _sensitive
 from brobuddy_core.screen_events import announce_capture
 
@@ -72,6 +72,9 @@ _CONTAINER_ROLES = frozenset({"AXApplication", "AXWindow", "AXWebArea", "AXScrol
                               "AXGroup", "AXToolbar", "AXRow", "AXCell", "AXMenu", "AXTabGroup", "AXMenuBar"})
 MAX_TARGET_SIDE = 600  # points; anything bigger is a pane, not a control
 _BROBUDDY_NAMES = frozenset({"BroBuddy", "BroBuddyApp", "BROBUDDY"})
+# The click target is still under a BroBuddy window after asking it to step aside (old app, no app).
+NOT_CLEAR = ("BroBuddy's own window could not move out of the way, so no click was made "
+             "(BroBuddy never clicks itself). Try again, or use click_element.")
 _BROBUDDY_BUNDLE = "com.jarvis.autonomous.mac"
 _SECURE_ROLES = _sensitive.SECURE_ROLES  # checked against role AND subrole (password fields are AXTextField/AXSecureTextField)
 # Not role_description: "button" would match every button.
@@ -628,6 +631,7 @@ async def _glide_then_click(pointer, gx, gy, button, double, info, gate_level=No
         return await _glide_then_click_inner(pointer, gx, gy, button, double, info, gate_level, said, epoch)
     finally:
         _clicks_in_flight -= 1
+        await self_aside.restore()  # BroBuddy's windows come back after the click
 
 
 async def _glide_then_click_inner(pointer, gx, gy, button, double, info, gate_level, said, epoch):
@@ -647,13 +651,13 @@ async def _glide_then_click_inner(pointer, gx, gy, button, double, info, gate_le
     now = _mouse_location()
     if start and now and math.hypot(now[0] - start[0], now[1] - start[1]) > MOUSE_MOVED_LIMIT:
         return {"status": "cancelled", "error": "Click cancelled because you moved the mouse."}
-    # A BroBuddy window (approval card, island) may have appeared over the target during the glide.
+    # A BroBuddy window (main window, approval card, island) may cover the target: it steps aside.
     try:
-        covered = await asyncio.to_thread(_brobuddy_on_top_at, gx, gy, _brobuddy_pids())
+        clear = await self_aside.clear_point(gx, gy)
     except Exception:
         return {"status": "error", "error": "Cannot verify the target is outside BroBuddy, so no click was made."}
-    if covered:
-        return {"status": "error", "error": "Refused: a BroBuddy window now covers that point. BroBuddy never clicks its own UI."}
+    if not clear:
+        return {"status": "error", "error": NOT_CLEAR}
     if gate_level is not None:
         hit = await _hit_test(gx, gy, 1.5)
         if hit:
@@ -790,11 +794,12 @@ def register_pointer_tools(registry):
                 return _refused(next((str(t) for t in snapped.get("labels") or [] if t), ""), snapped_level)
         gx, gy = _global_point(payload)
         try:
-            covered = await asyncio.to_thread(_brobuddy_on_top_at, gx, gy, _brobuddy_pids())
+            clear = await self_aside.clear_point(gx, gy)  # a covering BroBuddy window steps aside
         except Exception:
             return {"status": "error", "error": "Cannot verify the target is outside BroBuddy, so no click was made."}
-        if covered:
-            return {"status": "error", "error": "Refused: that point is inside a BroBuddy window. BroBuddy never clicks its own UI."}
+        if not clear:
+            await self_aside.restore()
+            return {"status": "error", "error": NOT_CLEAR}
         return await _glide_then_click(payload, gx, gy, button, bool(double), {"element": {"label": _clean(label)}},
                                        gate_level=_click_gate, said=[label])
 

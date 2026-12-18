@@ -83,6 +83,7 @@ class ClaudeCliClient(CliClient):
                         run.text(str(b.get("text", "")))
         elif kind == "result":
             run.done = True
+            run.note_usage(event.get("usage"))
             result = event.get("result") if isinstance(event.get("result"), str) else ""
             if event.get("is_error") or str(event.get("subtype", "")).startswith("error"):
                 run.error = classify(result, str(event.get("api_error_status") or ""), run.stderr)

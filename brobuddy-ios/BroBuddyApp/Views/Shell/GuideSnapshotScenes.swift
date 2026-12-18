@@ -38,6 +38,7 @@ enum GuideSnapshotScenes {
                 scenes.append(("wave2-walk-guess-\(tag)", dark, stage, { lang() }, AnyView(walkScene(vi: vi, guess: true))))
                 scenes.append(("wave2-walk-done-\(tag)", dark, stage, { lang() }, AnyView(doneScene(vi: vi))))
                 scenes.append(("wave2-preview-\(tag)", dark, stage, { lang() }, AnyView(previewScene(vi: vi))))
+                scenes.append(("wave5-preview-loud-\(tag)", dark, stage, { lang() }, AnyView(previewScene(vi: vi, loud: true))))
                 for phase in ["compose", "answer", "refused", "document"] {
                     scenes.append(("wave2-ask-\(phase)-\(tag)", dark, stage, { lang() }, AnyView(askScene(phase, vi: vi))))
                 }
@@ -181,9 +182,9 @@ enum GuideSnapshotScenes {
         return composed(target: nil, mascot: .success) { WalkthroughBubble(session: s, vi: vi, avatar: false) }
     }
 
-    private static func previewScene(vi: Bool) -> some View {
+    private static func previewScene(vi: Bool, loud: Bool = false) -> some View {
         let s = session(mode: .preview, preview: ActionPreview(id: "p1", tool: "click_element", label: "Click “Send”",
-                                                                target: sendButton, holdMs: 2400))
+                                                                target: sendButton, holdMs: loud ? 3000 : 2400, loud: loud))
         return composed(target: sendButton) { PreviewCard(session: s, vi: vi, frozenAt: ProcessInfo.processInfo.systemUptime) }
     }
 

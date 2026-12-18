@@ -148,7 +148,7 @@ async def offline_answer(question: str) -> Dict[str, Any]:
         "ok": True,
         "offline": True,
         "kind": "unavailable",
-        "message": "I am offline right now, Sir. I saved your request and will handle it once connectivity returns.",
+        "message": "I am offline right now. I saved your request and will handle it once connectivity returns.",
     }
 
 

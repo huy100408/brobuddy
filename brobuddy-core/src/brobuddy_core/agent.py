@@ -41,6 +41,7 @@ from brobuddy_core.voice.streaming import SpeechStream
 from brobuddy_core.provider import ProviderClient
 from brobuddy_core.router import LOCAL_INSTANT, NORMAL, ModelRouter, RoutedTurn, messages_for
 from brobuddy_core.tools.laptop import ROUTER_CONTROLS
+from brobuddy_core import history as _history, token_budget as _budget, usage as _usage
 
 # Safe Mode: answer, search and simple commands only. No shell, files, screen,
 # keyboard/mouse, reminders, memory or other personal data.
@@ -139,11 +140,19 @@ class BroBuddyAgent:
         # shortcut: one agent per process, so the pointer publisher is a module-level hook, not per-agent state.
         from brobuddy_core.tools.pointer import set_pointer_publisher
         set_pointer_publisher(lambda payload: self.event_bus.publish(PointerEvent.from_payload(payload)))
+        from brobuddy_core import self_aside
+        from brobuddy_core.events import SelfAsideEvent
+        self_aside.set_publisher(lambda payload: self.event_bus.publish(SelfAsideEvent(**payload)))
         from brobuddy_core.screen_events import set_screen_event_bus
         set_screen_event_bus(event_bus)  # "looking at your screen" indicator
         # Wave 2 guide: walkthroughs, guide tools. The screen watcher is set by the server on macOS.
         self.screen_watcher: Optional[Any] = None
         self.guide = GuideRuntime(self)
+        # Token savings (token_budget.py): tool names offered this run (None = all), memory size for the meter.
+        self._tool_subset: Optional[frozenset] = None
+        self._memory_chars = 0
+        from brobuddy_core.fast_runtime import FastRuntime
+        self.fast = FastRuntime(self)  # wave 5: AX-first batched loop, act while talking, step ticker
 
     async def _publish(self, event) -> None:
         """Attach run correlation metadata without changing client event names."""
@@ -180,13 +189,15 @@ class BroBuddyAgent:
 
     def _tool_schemas(self, protocol: str) -> List[Dict[str, Any]]:
         allowed = self._allowed_tools()
+        subset = self._tool_subset if isinstance(getattr(self, "_tool_subset", None), frozenset) else None
         schemas = self.tools.get_anthropic_schemas() if protocol == "anthropic" else self.tools.get_openai_schemas()
         from brobuddy_core.tools.composio_tools import is_configured
         name = (lambda t: t["name"]) if protocol == "anthropic" else (lambda t: t["function"]["name"])
         composio_enabled = is_configured()
         return [t for t in schemas if (allowed is None or name(t) in allowed) and tool_allowed_in_schema(name(t))
                 and (self._route is not None or name(t) not in ROUTER_CONTROLS)
-                and (not name(t).startswith("composio_") or composio_enabled)]
+                and (not name(t).startswith("composio_") or composio_enabled)
+                and _budget.offered(name(t), subset)]
 
     def _honorific(self) -> str:
         """How BroBuddy addresses the user in English speech (never empty)."""
@@ -256,6 +267,7 @@ class BroBuddyAgent:
                 if self._route and reason == "completed":
                     self._previous_tiers[conversation_id] = self._route.tier
                 self._route = None
+                self._tool_subset = None
                 self._run_id, self._run_sequence, self._run_conversation_id, self._run_iteration = previous
 
     async def _execute_conversation(self, user_command: str, language: Optional[str],
@@ -273,17 +285,8 @@ class BroBuddyAgent:
                 self.forget_conversation(next(iter(self._histories)))
 
     async def _execute_in_history(self, user_command: str, language: Optional[str]) -> str:
-        # Keep complete recent task turns, never orphaned tool results or old screenshots.
-        starts = [i for i, msg in enumerate(self.messages)
-                  if msg.get("role") == "user" and isinstance(msg.get("content"), str)]
-        self.messages = self.messages[starts[max(0, len(starts) - 4)]:] if starts else []
-        while len(self.messages) > 1 and len(json.dumps(self.messages)) > 64000:
-            next_start = next((i for i, msg in enumerate(self.messages[1:], 1)
-                               if msg.get("role") == "user" and isinstance(msg.get("content"), str)), None)
-            if next_start is None:
-                self.messages = []
-                break
-            del self.messages[:next_start]
+        # Complete recent turns only (never orphaned tool results); older turns shrink to a summary.
+        self.messages = _history.compact(self.messages)
         checkpoint = len(self.messages)
         try:
             return await self._execute_task(user_command, language)
@@ -297,19 +300,7 @@ class BroBuddyAgent:
             self._drop_images()
 
     def _drop_images(self) -> None:
-        for message in self.messages:
-            content = message.get("content")
-            if isinstance(content, list):
-                cleaned = []
-                for block in content:
-                    if block.get("type") in ("image", "image_url"):
-                        continue
-                    block = dict(block)
-                    if block.get("type") == "tool_result" and isinstance(block.get("content"), list):
-                        block["content"] = [item for item in block["content"] if item.get("type") == "text"]
-                    cleaned.append(block)
-                message["content"] = cleaned
-        self.messages[:] = [m for m in self.messages if m.get("content") != []]
+        _history.prune_images(self.messages)  # older screenshots become a one-line note
 
     @staticmethod
     def _is_clock_request(command: str) -> bool:
@@ -422,16 +413,13 @@ class BroBuddyAgent:
             lang_rule
             + PERSONA_RULE
         ) + (
-            "\nBefore clicking or typing in unfamiliar UI, call take_screenshot to inspect the current screen. "
-            "Screenshots are not attached automatically. After changing UI, capture again before using new coordinates. "
+            # Where-is/click rules live once, in build_system_prompt (i18n.py); token_budget.py trims tools.
+            "\nScreenshots are not attached automatically. Prefer point_at_element/click_element (they read the screen as text); "
+            "call take_screenshot only when those fail or you must see the screen, and again after the UI changes. "
+            "point_at/click_point/mouse_click coordinates must come from a take_screenshot taken for this request, never from earlier messages. "
             "Work silently: never narrate what you are about to do or are doing (no 'let me check', 'searching now'); call tools without commentary and speak only the final answer. Never reveal hidden reasoning. A tool failure or denied action is not success. "
             "Never claim you executed a command without a tool result proving it. "
-            "For where-is or show-me questions about a UI element, call point_at_element first with every likely name separated by | (e.g. 'Refresh|Reload'); it searches the app the user is looking at, not BroBuddy. Use take_screenshot then point_at on the element itself only if it is not found, "
-            "with the element's visible name as the label, and never click for those. "
-            "Every new where-is or click request starts again with point_at_element or click_element, even if an earlier attempt in this chat failed, "
-            "and point_at/click_point coordinates must come from a take_screenshot taken for this request, never from earlier messages. "
-            "When the user asks you to click, press, open, select or tap something visible on screen, call click_element with every likely name separated by |; "
-            "if it is not found, call take_screenshot then click_point at the centre of the control itself."
+            "If a tool you need is not listed, call more_tools first."
         ) + (
             "\nSAFE MODE is on: you can only answer, search the web, and use the simple tools you were given "
             "(weather, time, routes, charts, previews, music, opening apps, volume). Do not ask for or reveal "
@@ -440,8 +428,13 @@ class BroBuddyAgent:
             if getattr(self.config, "safe_mode", False) else ""
         ) + (GUIDE_PROMPT if _modes.current_mode() == _modes.GUIDE else "")
         # Saved facts go in as untrusted user data; skipped when memory tools are off (Safe Mode).
-        system_prompt += memory_prompt(user_command, active_language, self._allowed_tools(),
-                                       frozenset(t.name for t in self.tools.list_tools()))
+        memory_text = memory_prompt(user_command, active_language, self._allowed_tools(),
+                                    frozenset(t.name for t in self.tools.list_tools()))
+        system_prompt += memory_text
+        self._memory_chars = len(memory_text)
+        # Guide mode and Safe Mode already offer small sets; everything else gets a per-request core set.
+        self._tool_subset = (None if getattr(self.config, "safe_mode", False) or _modes.current_mode() == _modes.GUIDE
+                             else _budget.select_tools(user_command, sticky=_history.tools_used(self.messages)))
         screen_frame = None
         self._route = await self.model_router.route(
             user_command, turn_id=self._run_id, previous_tier=self._previous_tiers.get(self._run_conversation_id))
@@ -471,6 +464,12 @@ class BroBuddyAgent:
             answer = await self._run_local_plan(local_actions, active_language)
             self.messages.append({"role": "assistant", "content": answer})
             return answer
+        fast = await self.fast.maybe_run(user_command, active_language)  # None: normal loop below
+        if fast is not None:
+            await self._say(fast, active_language)
+            await self._publish(AgentStatusEvent(status="idle"))
+            self.messages.append({"role": "assistant", "content": fast})
+            return fast
         # Vision is requested through take_screenshot only when needed, not uploaded on every command.
         max_iterations = max(1, int(getattr(self.config.harness, "max_iterations", 15)))
         iteration = 0
@@ -591,6 +590,9 @@ class BroBuddyAgent:
                         tool_result_str = f"TOOL ERROR: {e}"
                         is_error = True
 
+                if (tool_name == _budget.MORE_TOOLS and not is_error and isinstance(result, dict)
+                        and self._tool_subset is not None):
+                    self._tool_subset = self._tool_subset | frozenset(result.get("loaded") or ())
                 if self._route:
                     self._route.observe_tool(tool_name, result, is_error)
                 await self._publish(
@@ -708,6 +710,7 @@ class BroBuddyAgent:
             if not action.silent:
                 await self._say(summary, language)
         answer = " ".join(summaries)
+        _usage.record("instant", provider="local")  # a request that needed no AI at all
         await self._publish(AgentStatusEvent(status="idle"))
         return answer
 
@@ -798,9 +801,13 @@ class BroBuddyAgent:
                         tools: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
         stream = self._speech_stream
         if stream is None or not isinstance(client, ProviderClient):
-            return await client.generate(messages=messages, system=prompt, tools=tools)
-        return await client.generate_stream(messages=messages, system=prompt, tools=tools,
-                                            on_text=stream.feed, on_tool=stream.tool_started)
+            response = await client.generate(messages=messages, system=prompt, tools=tools)
+        else:
+            response = await client.generate_stream(messages=messages, system=prompt, tools=tools,
+                                                    on_text=stream.feed, on_tool=stream.tool_started)
+        _usage.record_call(client, messages, prompt, tools, response, tier=self._route.tier if self._route else "",
+                           memory_chars=self._memory_chars)
+        return response
 
     def _configured_provider(self):
         if self.provider_factory is not None:

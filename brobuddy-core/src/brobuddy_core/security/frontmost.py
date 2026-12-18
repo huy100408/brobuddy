@@ -64,6 +64,32 @@ def frontmost_bundle_id() -> Optional[str]:
         return None
 
 
+def app_behind_brobuddy() -> Optional[tuple]:
+    """(pid, bundle id, name) of the app whose normal window is frontmost once BroBuddy's own windows
+    are skipped: what the user means by "this app" right after talking to BroBuddy. None if unknown."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        from AppKit import NSRunningApplication
+        from brobuddy_core.tools import pointer
+        pid = pointer._target_pid(pointer._brobuddy_pids())
+        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid) if pid else None
+        if app is None:
+            return None
+        return int(pid), str(app.bundleIdentifier() or ""), str(app.localizedName() or "")
+    except Exception:
+        return None
+
+
+def target_bundle_id() -> Optional[str]:
+    """The focused app, or the app behind BroBuddy when BroBuddy itself has focus."""
+    bundle = frontmost_bundle_id()
+    if not is_own_app(bundle):
+        return bundle
+    behind = app_behind_brobuddy()
+    return behind[1] if behind and behind[1] else bundle
+
+
 _FRIENDLY = {
     "com.apple.mobilesms": "Messages", "com.apple.mail": "Mail", "com.apple.safari": "Safari",
     "com.apple.finder": "Finder", "com.apple.notes": "Notes", "com.tinyspeck.slackmacgap": "Slack",

@@ -289,6 +289,7 @@ class SecurityPolicy:
             "web_fetch",
             "list_skills",
             "load_skill",
+            "more_tools",  # only reveals more tool schemas; runs nothing
         ):
             return PolicyEvaluation(severity=ActionSeverity.SAFE, is_sensitive=False, reason=f"Read-only or reversible UI action: '{tool_name}'")
         # Wave 3: a new reminder only adds to BroBuddy's own reminder file (no Apple Reminders, no files,
@@ -527,7 +528,7 @@ class SecurityPolicy:
         if _frontmost.is_own_app(bundle):
             return PolicyEvaluation(severity=ActionSeverity.CRITICAL, is_sensitive=True, blocked=True,
                                     frontmost=bundle or "", risk_category="self_input",
-                                    reason="BroBuddy's own window has keyboard focus; keystrokes are refused so it can never approve its own prompts")
+                                    reason="BroBuddy could not hand keyboard focus to the app behind it; it never types into itself (so it can never approve its own prompts). Ask the user to click the app they mean, then try again")
         terminal = _frontmost.is_terminal_like(bundle)
         where = f"'{bundle}'" if bundle else "an unknown app"
         if tool_name in ("press_key", "hotkey", "key_chord"):

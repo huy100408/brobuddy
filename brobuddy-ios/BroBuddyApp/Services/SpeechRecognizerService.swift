@@ -93,6 +93,8 @@ public final class SpeechRecognizerService: ObservableObject {
     /// covers push-to-talk until then and always handles hands-free "Hey BroBuddy".
     private var whisperReady = false
     private var whisperCollector: WhisperPCMCollector?
+    /// Mac push-to-talk on Whisper: a live partial transcript about every second (act while talking).
+    private var whisperPartials: Task<Void, Never>?
 
     public init() {
         NotificationCenter.default.addObserver(forName: .whisperModelReady, object: nil, queue: .main) { [weak self] _ in
@@ -259,6 +261,8 @@ public final class SpeechRecognizerService: ObservableObject {
             audioEngine.stop()
             audioEngine.inputNode.removeTap(onBus: 0)
         }
+        whisperPartials?.cancel()
+        whisperPartials = nil
         if let collector = whisperCollector {
             whisperCollector = nil
             isListening = false
@@ -455,6 +459,9 @@ public final class SpeechRecognizerService: ObservableObject {
             try audioEngine.start()
             isListening = true
             errorMessage = nil
+            #if os(macOS)
+            startWhisperPartials(collector)
+            #endif
         } catch {
             errorMessage = "Could not start audio capture: \(error.localizedDescription)"
             isPushToTalkSession = false
@@ -462,9 +469,31 @@ public final class SpeechRecognizerService: ObservableObject {
         }
     }
 
+    #if os(macOS)
+    /// Whisper only transcribes on release, so act-while-talking would never see a partial. Every
+    /// ~1.2 s the audio so far is transcribed (skipped under 0.8 s of audio); a partial from an
+    /// earlier recording can never land (the collector identity is checked).
+    private func startWhisperPartials(_ collector: WhisperPCMCollector) {
+        whisperPartials?.cancel()
+        whisperPartials = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                guard let self, !Task.isCancelled, self.whisperCollector === collector else { return }
+                let samples = collector.peek()
+                guard samples.count >= 12_800 else { continue }
+                let text = await WhisperEngine.shared.transcribe(samples, language: self.appLanguage)
+                guard !Task.isCancelled, self.whisperCollector === collector else { return }
+                self.liveTranscript = text
+            }
+        }
+    }
+    #endif
+
     private func stopRecordingSession() {
         silenceCommitTask?.cancel()
         silenceCommitTask = nil
+        whisperPartials?.cancel()
+        whisperPartials = nil
         whisperCollector = nil
 
         if audioEngine.isRunning {

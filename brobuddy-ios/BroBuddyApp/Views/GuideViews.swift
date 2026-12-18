@@ -314,14 +314,15 @@ struct PreviewCard: View {
     var body: some View {
         if let preview = session.preview {
             let hold = PreviewHold(start: session.previewStarted, holdMs: preview.holdMs)
+            let tint = preview.loud ? Buddy.coral : Buddy.accent
             HStack(spacing: 12) {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: frozenAt != nil)) { tl in
                     let now = frozenAt ?? ProcessInfo.processInfo.systemUptime
                     let left = hold.remaining(at: now)
                     ZStack {
-                        Circle().stroke(Buddy.accent.opacity(0.18), lineWidth: 3.5)
+                        Circle().stroke(tint.opacity(0.18), lineWidth: 3.5)
                         Circle().trim(from: 0, to: left)
-                            .stroke(Buddy.accent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                            .stroke(tint, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         CardAvatar(size: 34) // 40 pt outer: ~7 pt clear of the ring
                     }
@@ -332,20 +333,39 @@ struct PreviewCard: View {
                     .accessibilityLabel(vi ? "Còn \(Int((left * hold.duration).rounded(.up))) giây" : "\(Int((left * hold.duration).rounded(.up))) seconds left")
                 }
                 VStack(alignment: .leading, spacing: 6) {
+                    if preview.loud {
+                        // Full Control on something irreversible: louder, still 3 s and cancellable.
+                        Label(vi ? "Không hoàn tác được" : "Can't undo", systemImage: "exclamationmark.triangle.fill")
+                            .font(Buddy.text(11, .heavy)).foregroundStyle(.white)
+                            .padding(.horizontal, 8).frame(height: 20).background(Capsule().fill(ApprovalMode.coralFill))
+                    }
                     Text(preview.sentence(vi: vi)).font(Buddy.text(14, .bold)).foregroundStyle(Buddy.ink)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        CardButton(title: vi ? "Hủy" : "Cancel") { session.respond(now: false) }
-                        CardButton(title: vi ? "Làm luôn" : "Now", icon: "bolt.fill", primary: true) { session.respond(now: true) }
-                        EscHint(text: vi ? "để hủy" : "cancels")
+                        if preview.loud {
+                            // Can't undo: Cancel is the filled default; Now is a coral outline, never the inviting blue.
+                            CardButton(title: vi ? "Hủy" : "Cancel", primary: true) { session.respond(now: false) }
+                                .keyboardShortcut(.defaultAction)
+                            CardButton(title: vi ? "Làm luôn" : "Now", icon: "bolt.fill", tint: Buddy.coral) { session.respond(now: true) }
+                        } else {
+                            CardButton(title: vi ? "Hủy" : "Cancel") { session.respond(now: false) }
+                            CardButton(title: vi ? "Làm luôn" : "Now", icon: "bolt.fill", primary: true) { session.respond(now: true) }
+                        }
+                        EscHint(text: vi ? "để hủy" : "cancels").fixedSize()
                     }
                 }
             }
             .padding(14)
             .frame(width: 320, alignment: .leading)
+            .overlay {
+                // On the card's own edge (inside floatingCard's shadow padding), not a frame floating around it.
+                if preview.loud {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Buddy.coral, lineWidth: 2)
+                }
+            }
             .floatingCard()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(preview.sentence(vi: vi))
+            .accessibilityLabel((preview.loud ? (vi ? "Không hoàn tác được. " : "Can't undo. ") : "") + preview.sentence(vi: vi))
         }
     }
 }

@@ -208,6 +208,7 @@ extension SettingsView {
                 DesktopAccessSettingsCard()
             }
             SettingsCard(title: vi ? "Phím tắt" : "Shortcuts", icon: "keyboard") { ShortcutsSettingsCard(vi: vi) }
+            SettingsCard(title: vi ? "Tốc độ làm việc" : "Speed", icon: "hare.fill") { ActSpeedCard(vi: vi) }
             SettingsCard(title: vi ? "Kiểm tra thiết lập" : "Check my setup", icon: "stethoscope") {
                 CheckMySetupCard(settings: settings, vi: vi) { action in
                     switch action {
@@ -229,6 +230,7 @@ extension SettingsView {
                 OnboardingIntegrationCard(provider: "composio", settings: settings, model: localIntegrations)
             }
             SettingsCard(title: vi ? "Trí nhớ" : "Memory", icon: "brain.head.profile") { MemorySettingsCard(settings: settings) }
+            SettingsCard(title: vi ? "Mức dùng AI" : "Usage", icon: "gauge.with.needle.fill") { UsageCard(settings: settings, vi: vi) }
             SettingsCard(title: vi ? "Cập nhật" : "Software updates", icon: "arrow.down.circle.fill") { AppUpdateView(service: appUpdates) }
         case .intelligence:
             SettingsCard(title: vi ? "Chọn AI của bạn" : "Pick your AI", icon: "sparkles") {
@@ -236,6 +238,9 @@ extension SettingsView {
             }
             SettingsCard(title: vi ? "Bộ định tuyến mô hình" : "Model router", icon: "arrow.triangle.branch") {
                 RouterSettingsSection(settings: settings, vi: vi)
+            }
+            SettingsCard(title: vi ? "An toàn: khi nào BroBuddy hỏi bạn" : "Safety: when BroBuddy asks you", icon: "checkmark.shield.fill") {
+                ApprovalModeSettings(vi: vi)
             }
             SettingsCard(title: vi ? "Tự điều khiển & an toàn" : "Autonomy & safety", icon: "hand.raised.fill") { autonomousModulesCard }
             Phase4IntelligenceSections(settings: settings, vi: vi, onOpenKnowledge: onOpenKnowledge)

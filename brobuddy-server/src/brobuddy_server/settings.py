@@ -88,6 +88,7 @@ class ProviderSettings:
             "turbo_mode": False,
             "auto_approve": False,
             "safe_mode": False,
+            "approval_mode": "auto",
             "tts_engine": "kokoro",
             "kokoro_voice": "af_heart",
             "honorific": "Sir",
@@ -129,6 +130,10 @@ class ProviderSettings:
                     for field in ("base_url", "protocol", "model", "secret_account"):
                         saved.pop(field, None)
                 self._data = {key: saved.get(key, value) for key, value in self._data.items()}
+                # Approval modes replaced the Turbo / auto-approve switches: both map to Auto, strict to Safe.
+                from brobuddy_core.security.approval_mode import migrate
+                self._data["approval_mode"] = migrate(saved)
+                self._data["turbo_mode"] = self._data["auto_approve"] = False
                 self._data["remote_access_enabled"] = saved.get("remote_access_enabled") is True
                 if self._data.get("fish_reference_id") == LEGACY_FISH_REFERENCE_ID_EN:
                     self._data["fish_reference_id"] = DEFAULT_FISH_REFERENCE_ID_EN
@@ -204,11 +209,12 @@ class ProviderSettings:
         config.computer_use_enabled = self._data["computer_use_enabled"] if not self._blocked else False
         config.safe_mode = bool(self._data.get("safe_mode", False))
         # Live-apply Safe Turbo Mode and TTS engine to the running agent.
-        config.security.turbo_mode = bool(self._data.get("turbo_mode", False))
-        config.security.auto_approve = bool(self._data.get("auto_approve", False))
+        # Approval mode (auto / safe / full) replaced the Turbo / auto-approve switches.
+        config.security.turbo_mode = config.security.auto_approve = False
         try:
-            self.agent.gatekeeper.set_turbo_mode(bool(self._data.get("turbo_mode", False)))
-            self.agent.gatekeeper.set_auto_approve(bool(self._data.get("auto_approve", False)))
+            self.agent.gatekeeper.set_turbo_mode(False)
+            self.agent.gatekeeper.set_auto_approve(False)
+            self.agent.gatekeeper.set_approval_mode(self._data.get("approval_mode", "auto"))
         except Exception:
             pass
         try:
@@ -237,7 +243,7 @@ class ProviderSettings:
 
     def public(self) -> dict:
         self._ensure_available()
-        return {**{key: self._data[key] for key in ("base_url", "protocol", "model", "computer_use_enabled", "turbo_mode", "auto_approve", "safe_mode", "tts_engine", "kokoro_voice", "honorific", "user_name", "fish_model", "fish_reference_id", "fish_reference_id_vi", "revision")},
+        return {**{key: self._data[key] for key in ("base_url", "protocol", "model", "computer_use_enabled", "turbo_mode", "auto_approve", "safe_mode", "approval_mode", "tts_engine", "kokoro_voice", "honorific", "user_name", "fish_model", "fish_reference_id", "fish_reference_id_vi", "revision")},
                 "vi_address": vietnamese_address(self._data["user_name"], self._data["vi_address_prefix"], self._data["honorific"]),
                 "api_key_configured": self._data["secret_account"] is not None,
                 "fish_api_key_configured": self._data["fish_secret_account"] is not None,
@@ -247,6 +253,21 @@ class ProviderSettings:
     def remote_access_enabled(self) -> bool:
         """LAN/Tailscale access for paired devices. Off unless the user turned it on."""
         return not self._blocked and self._data.get("remote_access_enabled") is True
+
+    @property
+    def approval_mode(self) -> str:
+        return self._data.get("approval_mode", "auto")
+
+    def set_approval_mode(self, mode: str) -> None:
+        """Persist and apply at once. The route checks the master token; the mode is validated here."""
+        from brobuddy_core.security.approval_mode import MODES
+        self._ensure_available()
+        if mode not in MODES:
+            raise SettingsError("mode must be auto, safe or full.", 422)
+        updated = {**self._data, "approval_mode": mode}
+        self._persist(updated)
+        self._data = updated
+        self.agent.gatekeeper.set_approval_mode(mode)
 
     def set_remote_access(self, enabled: bool) -> None:
         self._ensure_available()
@@ -394,8 +415,8 @@ class ProviderSettings:
         updated["base_url"] = validate_base_url(updated["base_url"])
         updated["model"] = updated["model"].strip()
         # Optional toggles keep prior values when omitted by older clients.
-        updated["turbo_mode"] = bool(data.get("turbo_mode", self._data.get("turbo_mode", False)))
-        updated["auto_approve"] = bool(data.get("auto_approve", self._data.get("auto_approve", False)))
+        # Retired switches: older clients may still send them; approval_mode has its own master-only route.
+        updated["turbo_mode"] = updated["auto_approve"] = False
         updated["safe_mode"] = bool(data.get("safe_mode", self._data.get("safe_mode", False)))
         engine = data.get("tts_engine", self._data["tts_engine"])
         updated["tts_engine"] = "kokoro" if engine == "auto" else engine

@@ -227,7 +227,7 @@ class TestBroBuddyAgent(unittest.IsolatedAsyncioTestCase):
         self.agent._call_bridge = AsyncMock(return_value={"choices": [{"message": {"role": "assistant", "content": "OK"}}]})
         for i in range(10):
             await self.agent.execute_task(f"hello {i}")
-        self.assertEqual(len(self.agent.messages), 10)  # four previous tasks plus this one
+        self.assertEqual(len(self.agent.messages), 14)  # six previous tasks plus this one (history.KEEP_TURNS)
         self.assertEqual(self.agent.messages[0]["role"], "user")
 
     async def test_each_conversation_keeps_its_own_history(self):

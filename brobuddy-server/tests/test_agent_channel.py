@@ -62,7 +62,8 @@ class TestAgentChannel(unittest.IsolatedAsyncioTestCase):
         ws = MockWebSocket()
         await self.ws_manager.connect(ws)
         await self.ws_manager._run_agent_task("check battery")
-        narrator.assert_awaited_once_with("I couldn't finish that request, Sir. Tool failed", "en")
+        # The error already ends with the user's chosen name; never a leftover JARVIS "Sir".
+        narrator.assert_awaited_once_with("I couldn't finish that request. Tool failed", "en")
         self.assertFalse(any(json.loads(t)["type"] == "voice" for t in ws.sent_texts))
 
     async def test_replacement_waits_for_old_cancellation_before_start(self):

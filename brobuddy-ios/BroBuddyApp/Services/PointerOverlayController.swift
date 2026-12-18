@@ -19,6 +19,9 @@ final class PointerOverlayController {
     static let shared = PointerOverlayController()
     private var panel: NSPanel?
     private var dismissal: Task<Void, Never>?
+    /// Where the last pointer landed (global AppKit point, display, when): steps in a row glide on
+    /// from there, so the agent's cursor leaves one continuous trail instead of starting at the orb.
+    private var lastTip: (point: CGPoint, display: UInt32, at: Date)?
 
     /// Stop everything: the pointer disappears at once.
     func hide() {
@@ -26,6 +29,7 @@ final class PointerOverlayController {
         dismissal = nil
         panel?.orderOut(nil)
         panel = nil
+        lastTip = nil
     }
 
     func show(payload: [String: Any]) {
@@ -52,6 +56,7 @@ final class PointerOverlayController {
 
         let panel = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
+        panel.sharingType = .none // never in BroBuddy's own screenshots
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.ignoresMouseEvents = true
         panel.appearance = NSAppearance(named: .darkAqua)
@@ -62,10 +67,11 @@ final class PointerOverlayController {
         // The view is clocked by a TimelineView from this start date, so it animates
         // from the first frame without relying on onAppear timing in the hosting view.
         panel.contentView = NSHostingView(rootView: PointerOverlayView(
-            origin: local(OrbLayout.center(on: screen)), target: local(point),
+            origin: local(PointerTrail.origin(last: lastTip, display: display, now: Date()) ?? OrbLayout.center(on: screen)), target: local(point),
             label: label, click: click, size: screen.frame.size, timing: timing, start: Date()))
         panel.orderFrontRegardless()
         self.panel = panel
+        lastTip = (point, display, Date())
 
         dismissal = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: UInt64(timing.total * 1_000_000_000)) } catch { return }
@@ -73,6 +79,15 @@ final class PointerOverlayController {
             self?.panel?.orderOut(nil)
             self?.panel = nil
         }
+    }
+}
+
+/// Pure, unit-tested: glide on from the previous step's landing point when it was moments ago on the same display.
+enum PointerTrail {
+    static let window: TimeInterval = 4
+    static func origin(last: (point: CGPoint, display: UInt32, at: Date)?, display: UInt32, now: Date) -> CGPoint? {
+        guard let last, last.display == display, now.timeIntervalSince(last.at) >= 0, now.timeIntervalSince(last.at) <= window else { return nil }
+        return last.point
     }
 }
 

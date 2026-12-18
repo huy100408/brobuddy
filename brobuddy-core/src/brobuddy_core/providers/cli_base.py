@@ -83,6 +83,7 @@ class CliClient(ProviderClient):
         self.sandbox = sandbox
         self.repair_attempts = repair_attempts
         self.last_argv: list[str] = []   # for tests/diagnostics: flags only, never prompt text
+        self.last_usage: dict[str, int] = {}   # token counts the CLI reported for the last reply
 
     # ---- hooks -------------------------------------------------------------------------------------------
     def build_argv(self, binary: str, system: str, images: list[dict], files: dict[str, Path]) -> list[str]:
@@ -120,6 +121,7 @@ class CliClient(ProviderClient):
         transcript, images = render_conversation(messages)
         system_text = system + ("\n\n" + tools_prompt(tools) if allowed else "")
         attempts = 0
+        self.last_usage = spent = {}   # provider-reported token usage, summed over repair attempts
         while True:
             emit = on_text if attempts == 0 else None   # never speak a repaired answer twice
             tag = TagFilter() if (allowed and emit) else None
@@ -161,7 +163,10 @@ class CliClient(ProviderClient):
                 on_tool()
             if not text and not calls:
                 raise self.fail("empty_reply")
-            return reply_message(text, calls)
+            message = reply_message(text, calls)
+            if spent:
+                message["usage"] = spent
+            return message
 
     def _sandbox(self) -> Path:
         return self.sandbox or detect.sandbox_dir()
@@ -214,6 +219,10 @@ class CliClient(ProviderClient):
             if not run.done and proc.returncode not in (0, None):
                 raise self.fail(classify(run.stderr))
             text = run.final if run.final is not None else "".join(run.parts)
+            spent = getattr(self, "last_usage", None)
+            if spent is not None:
+                for key, value in run.usage.items():
+                    spent[key] = spent.get(key, 0) + value
             return text
         except asyncio.TimeoutError:
             raise self.fail("timeout") from None
@@ -287,6 +296,13 @@ class _Run:
         self.error: str | None = None
         self.stderr = ""
         self.saw_partial = False
+        self.usage: dict[str, int] = {}   # token counts the CLI reported (sizes only)
+
+    def note_usage(self, usage: Any) -> None:
+        if isinstance(usage, dict):
+            for key, value in usage.items():
+                if isinstance(value, int) and not isinstance(value, bool) and key.endswith("tokens"):
+                    self.usage[key] = self.usage.get(key, 0) + value
 
     def text(self, delta: str) -> None:
         if delta:

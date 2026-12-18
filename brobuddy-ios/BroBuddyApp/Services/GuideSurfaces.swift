@@ -50,6 +50,8 @@ final class DesktopGuideSurfaces {
         self.companion = companion
         self.stopEverything = stopEverything
         session.send = { [weak agent] in agent?.sendJSON($0) }
+        ApprovalModeStore.shared.send = { [weak agent] in agent?.sendJSON($0) }
+        BroBuddyWindows.install()
         session.conversation = { [weak agent] in agent?.activeThreadId ?? "" }
         session.language = { [weak agent] in agent?.appLanguage ?? "en" }
         session.onChange = { [weak self] in self?.render() }
@@ -303,6 +305,7 @@ final class DesktopGuideSurfaces {
         let panel = KeyablePanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                                  backing: .buffered, defer: true)
         panel.level = .floating
+        panel.sharingType = .none // never in BroBuddy's own screenshots
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.isOpaque = false
         panel.backgroundColor = .clear

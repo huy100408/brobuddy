@@ -337,10 +337,10 @@ def test_auto_approve_and_mac_admin_password_flow(test_app):
         "mac_admin_password": "supersecretpassword",
         "admin_consent_accepted": True,
     })
-    assert updated["auto_approve"] is True
+    assert updated["auto_approve"] is False  # retired switch: approval_mode replaced it
     assert updated["mac_admin_password_configured"] is True
     assert settings.admin_password() == "supersecretpassword"
-    assert test_app.state.server_state.agent.gatekeeper.auto_approve is True
+    assert test_app.state.server_state.agent.gatekeeper.auto_approve is False
 
     # Clearing password
     cleared = settings.save(settings.public() | {"clear_mac_admin_password": True})

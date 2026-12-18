@@ -47,10 +47,11 @@ class AgentEventBridge:
         self.event_bus.subscribe("voice_interrupted", self._on_voice_interrupted)
 
         for event_type in ("draw_strokes", "draw_clear", "ambient_suggestion", "mascot_pose", "security_shield",
-                           "macro_recording", "macro_step", "screen_capture", "action_preview", "paused", "resumed"):
+                           "macro_recording", "macro_step", "screen_capture", "action_preview", "paused", "resumed", "self_aside"):
             self.event_bus.subscribe(event_type, self._on_phase4)
         for event_type in WALKTHROUGH_FIELDS:  # wave 2 walkthroughs (screen_changed stays internal)
             self.event_bus.subscribe(event_type, self._on_walkthrough)
+        self.event_bus.subscribe("action_step", self._on_action_step)  # wave 5 live step ticker
         self._subscribed = True
         logger.info("AgentEventBridge attached to EventBus.")
 
@@ -72,8 +73,9 @@ class AgentEventBridge:
             "mascot_pose": ("pose", "reason"),
             "security_shield": ("tool", "reason", "blocked_injections"),
             "screen_capture": ("phase", "source"),
-            "action_preview": ("preview_id", "tool", "friendly_label", "target", "hold_ms", "app"),
+            "action_preview": ("preview_id", "tool", "friendly_label", "target", "hold_ms", "app", "loud"),
             "paused": ("reason", "kind", "resume_after_s"),
+            "self_aside": ("hidden", "focus_behind", "ttl_ms"),
             "resumed": ("reason",),
         }[event.event_type]
         payload = {key: getattr(event, key) for key in fields}
@@ -84,6 +86,11 @@ class AgentEventBridge:
     async def _on_walkthrough(self, event: Any) -> None:
         payload = {key: getattr(event, key) for key in WALKTHROUGH_FIELDS[event.event_type]}
         await self.ws_manager.broadcast_json({"type": event.event_type, **payload})
+
+    async def _on_action_step(self, event: Any) -> None:
+        from brobuddy_core.ticker import FIELDS
+        await self.ws_manager.broadcast_json({"type": "action_step", "run_id": getattr(event, "run_id", ""),
+                                              **{key: getattr(event, key) for key in FIELDS}})
 
     async def _on_pointer(self, event: Any) -> None:
         from brobuddy_core.events import PointerEvent

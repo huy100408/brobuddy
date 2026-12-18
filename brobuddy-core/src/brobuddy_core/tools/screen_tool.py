@@ -11,7 +11,7 @@ import asyncio
 from typing import Any, Dict
 
 
-async def take_screenshot(max_dimension: int = 1280, quality: int = 70) -> Dict[str, Any]:
+async def take_screenshot(max_dimension: int = 1280, quality: int = 60) -> Dict[str, Any]:
     """Capture the current screen and return base64 JPEG for vision inspection."""
     from brobuddy_core.screen_events import announce_capture
 

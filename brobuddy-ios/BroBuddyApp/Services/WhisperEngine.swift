@@ -165,6 +165,13 @@ final class WhisperPCMCollector: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// A copy of the audio so far, for live partial transcripts (the recording goes on).
+    func peek() -> [Float] {
+        lock.lock()
+        defer { lock.unlock() }
+        return samples
+    }
+
     func take() -> [Float] {
         lock.lock()
         defer { lock.unlock() }

@@ -13,11 +13,12 @@ from brobuddy_core.events import (EventBus, SecurityApprovalRequiredEvent, Secur
 from brobuddy_core.pause import PauseController
 from brobuddy_core.preview import PreviewController, is_acting
 from brobuddy_core.screen import ScreenFrame, ScreenVisionPipeline
+from brobuddy_core.security import approval_mode as _approval
 from brobuddy_core.security import shield
 from brobuddy_core.security.approvals import ApprovalDecisionType, ApprovalManager
 from brobuddy_core.security.audit import AuditLogger
 from brobuddy_core.security import keys as _keys
-from brobuddy_core.security.frontmost import frontmost_bundle_id
+from brobuddy_core.security.frontmost import frontmost_bundle_id, is_own_app
 from brobuddy_core.security.policy import (CLICK_GATE_ARG, CLICK_TOOLS, KEYSTROKE_TOOLS, TEXT_TYPING_TOOLS,
                                            ActionSeverity, PolicyEvaluation, SecurityPolicy)
 
@@ -52,8 +53,10 @@ class SecurityGatekeeper:
         # Safe Turbo Mode: auto-approve DANGEROUS non-sensitive actions. CRITICAL and
         # requires_human evaluations always pause for a person; no flag here changes that.
         # (Whether an action is rated CRITICAL is heuristic, see security/policy.py.)
+        # Internal/test-only since approval modes (not user settings any more); they widen ``auto`` only.
         self.turbo_mode = turbo_mode
         self.auto_approve = auto_approve
+        self.approval_mode = _approval.AUTO  # auto | safe | full (security/approval_mode.py)
         # Set by the tool registry on macOS: async (tool, args) -> what is really under a click, and
         # async () -> whether the focused field is private. Missing = unresolved (clicks ask).
         self.click_resolver: Optional[Callable[[str, Dict[str, Any]], Awaitable[Dict[str, Any]]]] = None
@@ -72,6 +75,9 @@ class SecurityGatekeeper:
 
     def set_auto_approve(self, enabled: bool) -> None:
         self.auto_approve = bool(enabled)
+
+    def set_approval_mode(self, mode: str) -> None:
+        self.approval_mode = _approval.normalize(mode)
 
     async def verify_action(
         self,
@@ -99,6 +105,10 @@ class SecurityGatekeeper:
         context: Dict[str, Any] = {}
         if tool_name in KEYSTROKE_TOOLS:
             context["frontmost"] = await asyncio.to_thread(frontmost_bundle_id)
+            if acting and is_own_app(context["frontmost"]):
+                # The user just talked to BroBuddy: the keys are meant for the app behind it, never BroBuddy.
+                from brobuddy_core import self_aside
+                context["frontmost"] = await self_aside.focus_behind() or context["frontmost"]
             if tool_name in ("press_key", "hotkey", "key_chord") and self._is_plain_return(tool_args):
                 context["focused_field"] = await self._focus_info()
             if tool_name in TEXT_TYPING_TOOLS:
@@ -119,6 +129,26 @@ class SecurityGatekeeper:
             return False, evaluation.reason, tool_args
 
         must_ask = evaluation.severity == ActionSeverity.CRITICAL or evaluation.requires_human
+
+        if self.approval_mode != _approval.AUTO:
+            verdict = _approval.decide(self.approval_mode, evaluation, acting, bool(escalation))
+            if verdict == "refuse":
+                self.audit.log(event_type="action_refused", tool_name=tool_name, details={"reason": "private field"},
+                               severity=evaluation.severity.value, decision="REFUSE_PRIVATE",
+                               duration_ms=(time.time() - start_time) * 1000)
+                return False, _approval.MASKED_REFUSAL, tool_args
+            if verdict == "preview":
+                if await self._full_control_preview(tool_name, tool_args, evaluation) == "cancel":
+                    return self._preview_cancelled(tool_name, tool_args, evaluation, start_time)
+                verdict = "run"
+            if verdict == "run":
+                self.audit.log(event_type="action_auto_approved", tool_name=tool_name, details=tool_args,
+                               severity=evaluation.severity.value,
+                               decision="FULL_CONTROL" if self.approval_mode == _approval.FULL else "AUTO_APPROVE",
+                               duration_ms=(time.time() - start_time) * 1000)
+                return True, None, self._approved(run, tool_name, evaluation, tool_args)
+            return await self._ask(run, tool_name, tool_args, evaluation, escalation, start_time,
+                                   screen_frame, highlight_box)
 
         # 1. Safe Actions Auto-Pass
         if evaluation.severity == ActionSeverity.SAFE and not evaluation.requires_human:
@@ -177,6 +207,11 @@ class SecurityGatekeeper:
             )
             return True, None, self._approved(run, tool_name, evaluation, tool_args)
 
+        return await self._ask(run, tool_name, tool_args, evaluation, escalation, start_time,
+                               screen_frame, highlight_box)
+
+    async def _ask(self, run, tool_name, tool_args, evaluation, escalation, start_time, screen_frame, highlight_box):
+        """The approval card: wait for the person's decision."""
         # 2. Extract screen context if target box provided
         screen_crop_b64: Optional[str] = None
         if screen_frame is not None and highlight_box is not None and self.screen_pipeline is not None:
@@ -357,6 +392,18 @@ class SecurityGatekeeper:
         if outcome == "timeout" and evaluation.severity != ActionSeverity.SAFE:
             return "ask"
         return "go"
+
+    async def _full_control_preview(self, tool_name: str, args: Dict[str, Any], evaluation: PolicyEvaluation) -> str:
+        """Full Control: the step shows for 3 s (louder when it can't be undone). "cancel" or "go"."""
+        try:
+            outcome = await self.preview.preview(tool_name, args, hold=True, hold_ms=_approval.FULL_CONTROL_HOLD_MS,
+                                                 loud=_approval.is_loud(evaluation),
+                                                 app=_frontmost_name(evaluation.frontmost))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return "cancel"  # fail closed: nothing was shown, so nothing runs
+        return "cancel" if outcome == "cancel" else "go"
 
     def _preview_cancelled(self, tool_name: str, args: Dict[str, Any], evaluation: PolicyEvaluation,
                            start_time: float) -> Tuple[bool, Optional[str], Dict[str, Any]]:

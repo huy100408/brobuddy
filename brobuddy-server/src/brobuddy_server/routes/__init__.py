@@ -52,4 +52,7 @@ api_router.include_router(knowledge_router)
 from brobuddy_server.routes.reminders import router as reminders_router
 api_router.include_router(reminders_router)
 
+from brobuddy_server.routes.usage import router as usage_router
+api_router.include_router(usage_router)
+
 __all__ = ["api_router"]

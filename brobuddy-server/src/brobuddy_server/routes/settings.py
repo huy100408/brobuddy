@@ -94,6 +94,22 @@ async def put_remote_access(payload: Dict[str, Any], request: Request,
     return _remote_access_view(request)
 
 
+@router.put("/approval-mode")
+async def put_approval_mode(payload: Dict[str, Any], request: Request,
+                            _token: str = Depends(require_master_token)) -> Dict[str, Any]:
+    """Auto / Safe / Full Control. Only the app on this Mac may change it (a paired phone gets 403)."""
+    if set(payload) != {"mode"}:
+        raise HTTPException(status_code=422, detail='Send {"mode": "auto" | "safe" | "full"}.')
+    state = request.app.state.server_state
+    try:
+        state.provider_settings.set_approval_mode(payload["mode"])
+    except SettingsError as err:
+        raise HTTPException(status_code=err.status, detail=str(err))
+    logger.info("Approval mode set to %s", payload["mode"])
+    await state.agent_ws_manager.broadcast_json({"type": "approval_mode", "approval_mode": payload["mode"]})
+    return {"approval_mode": payload["mode"]}
+
+
 def _discord_view(request: Request) -> Dict[str, Any]:
     """Non-secret Discord settings. The bot token is never returned, only whether one exists."""
     from brobuddy_server import discord_bot

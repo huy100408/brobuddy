@@ -178,6 +178,7 @@ extension SettingsView {
                     .foregroundStyle(.blue)
             }
 
+            #if os(iOS)
             Divider()
 
             Toggle(isOn: $autoApprove) {
@@ -214,6 +215,7 @@ extension SettingsView {
                 }
             }
             .onChange(of: turboMode) { _ in saveProviderSettings() }
+            #endif
 
             Divider()
 

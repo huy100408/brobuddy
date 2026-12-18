@@ -89,6 +89,7 @@ final class SpeakingOrbController {
         let panel = OrbPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: true)
         panel.level = .statusBar
+        panel.sharingType = .none // never in BroBuddy's own screenshots
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.isOpaque = false
         panel.backgroundColor = .clear

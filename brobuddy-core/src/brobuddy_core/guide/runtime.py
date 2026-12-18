@@ -71,7 +71,8 @@ class GuideRuntime:
 
     # --- model calls (no tools, no history) ----------------------------------------------------
 
-    async def generate(self, system: str, text: str, image: Optional[str], mime: str = "image/jpeg") -> str:
+    async def generate(self, system: str, text: str, image: Optional[str], mime: str = "image/jpeg",
+                       kind: str = "walkthrough") -> str:
         async def invoke(client: Any) -> Dict[str, Any]:
             if getattr(client, "protocol", "openai") == "anthropic":
                 content = [{"type": "text", "text": text}] + ([{"type": "image", "source": {
@@ -79,7 +80,11 @@ class GuideRuntime:
             else:
                 content = [{"type": "text", "text": text}] + ([{"type": "image_url", "image_url": {
                     "url": f"data:{mime};base64,{image}"}}] if image else [])
-            return await client.generate(messages=[{"role": "user", "content": content}], system=system, tools=None)
+            messages = [{"role": "user", "content": content}]
+            data = await client.generate(messages=messages, system=system, tools=None)
+            from brobuddy_core.usage import record_call
+            record_call(client, messages, system, None, data, kind=kind)
+            return data
 
         # Same AI the user picked in Settings (router tiers), not the legacy bridge endpoint.
         router = getattr(self.agent, "model_router", None)
@@ -94,7 +99,7 @@ class GuideRuntime:
         return reply_text(data)
 
     async def _ask_text(self, prompt: str) -> str:
-        return await self.generate("Answer with JSON only.", prompt, None)
+        return await self.generate("Answer with JSON only.", prompt, None, kind="decision")
 
     # --- the agent loop's click check ----------------------------------------------------------
 

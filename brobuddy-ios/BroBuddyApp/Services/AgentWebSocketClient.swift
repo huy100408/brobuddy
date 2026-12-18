@@ -727,12 +727,24 @@ public final class AgentWebSocketClient: ObservableObject {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = object["type"] as? String else { return }
         #if os(macOS)
+        if type == "connected" || type == "status" { ApprovalModeStore.shared.receive(object["approval_mode"]) }
         switch type {
+        case "approval_mode":
+            ApprovalModeStore.shared.receive(object["approval_mode"])
+            return
+        case "self_aside":
+            // Wave 5: the agent is about to click or type under BroBuddy's windows.
+            if object["focus_behind"] as? Bool == true { BroBuddyWindows.yieldFocus() }
+            BroBuddyWindows.stepAside(object["hidden"] as? Bool == true, ttlMs: GuideWire.int(object["ttl_ms"]) ?? 0)
+            return
         case "mascot_pose", "draw_strokes", "draw_clear", "ambient_suggestion", "security_shield", "macro_recording":
             if let event = CompanionEvent.decode(data) { onCompanionEvent?(event) }
             return
         case let t where GuideWire.inbound.contains(t):
             if let event = GuideWire.parse(object) { onGuideEvent?(event) }
+            return
+        case "action_step":
+            FastSession.shared.receive(object) // wave 5 live step ticker
             return
         case "stop_all":
             onStopAll?(String((object["reason"] as? String ?? "").prefix(200)))

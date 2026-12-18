@@ -134,11 +134,13 @@ class PreviewController:
     def pending(self) -> int:
         return len(self._pending)
 
-    async def preview(self, tool: str, args: Dict[str, Any], *, hold: bool, app: str = "") -> str:
-        """Emit ``action_preview``. Returns "skipped" (nothing to wait for), "now", "cancel" or "timeout"."""
+    async def preview(self, tool: str, args: Dict[str, Any], *, hold: bool, app: str = "",
+                      hold_ms: Optional[int] = None, loud: bool = False) -> str:
+        """Emit ``action_preview``. Returns "skipped" (nothing to wait for), "now", "cancel" or "timeout".
+        ``hold_ms`` overrides the preview-mode hold (Full Control: 3000); ``loud`` = can't be undone."""
         if not is_acting(tool):
             return "skipped"
-        hold_ms = self.hold_ms if hold else 0
+        hold_ms = (self.hold_ms if hold_ms is None else hold_ms) if hold else 0
         if hold_ms <= 0 and not self.emit_info:
             return "skipped"
         preview_id = uuid.uuid4().hex[:12]
@@ -149,7 +151,7 @@ class PreviewController:
         try:
             await self._publish(ActionPreviewEvent(
                 preview_id=preview_id, tool=tool, friendly_label=friendly_label(tool, args, app),
-                target=target_for(tool, args), hold_ms=hold_ms, app=app))
+                target=target_for(tool, args), hold_ms=hold_ms, app=app, loud=bool(loud)))
             if future is None:
                 return "skipped"
             try:

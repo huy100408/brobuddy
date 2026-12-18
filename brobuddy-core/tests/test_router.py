@@ -189,7 +189,8 @@ def install(agent, normal, hard, **kwargs):
 
 @pytest.mark.asyncio
 async def test_disabled_uses_legacy(agent):
-    assert await agent.execute_task("tăng âm lượng") == "legacy reply"
+    # "tăng âm lượng" is an instant command now (instant_more.py); use a request only a model can answer.
+    assert await agent.execute_task("kể một chuyện cười") == "legacy reply"
     agent.provider_factory.assert_called_once()
     assert not any(e.event_type == "router_decision" for e in agent.events)
 

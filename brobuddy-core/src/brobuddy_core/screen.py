@@ -80,6 +80,21 @@ class ScreenVisionPipeline:
         """
         now = time.time()
 
+        # Method 0 (macOS): the primary display without BroBuddy's own windows, so the agent never sees
+        # (or reasons about) its own HUD, island or chat window. None when none is on screen.
+        if sys.platform == "darwin" and Quartz is not None and Image is not None:
+            try:
+                from brobuddy_core.tools.pointer import _image_without_brobuddy
+                cg_image = _image_without_brobuddy(Quartz.CGDisplayBounds(Quartz.CGMainDisplayID()))
+                if cg_image is not None:
+                    width, height = Quartz.CGImageGetWidth(cg_image), Quartz.CGImageGetHeight(cg_image)
+                    data = Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(cg_image))
+                    pil_img = Image.frombuffer("RGBA", (width, height), data, "raw", "BGRA",
+                                               Quartz.CGImageGetBytesPerRow(cg_image), 1).convert("RGB")
+                    return ScreenFrame(image=pil_img, width=width, height=height, timestamp=now)
+            except Exception:
+                pass
+
         # Method 1: mss (Fastest memory-mapped capture with PIL)
         if self._sct is not None and Image is not None:
             try:

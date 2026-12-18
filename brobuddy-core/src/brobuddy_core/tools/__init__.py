@@ -701,7 +701,21 @@ def create_default_registry(gatekeeper=None, macro_allowed=lambda: True) -> Tool
     from brobuddy_core.tools.ambient_tools import register_ambient_tools
     register_draw_tools(registry)
     register_ambient_tools(registry)
+    _register_more_tools(registry)
     return registry
+
+
+def _register_more_tools(registry: ToolRegistry) -> None:
+    """Token saver: turns see a core tool set; this loads the rest by name/group. Runs nothing itself."""
+    from brobuddy_core.token_budget import MORE_TOOLS, MORE_TOOLS_DESCRIPTION, more_tools_names
+
+    async def more_tools(query: str) -> dict:
+        names = more_tools_names(query, (t.name for t in registry.list_tools() if t.name != MORE_TOOLS))
+        return {"ok": bool(names), "loaded": names,
+                **({} if names else {"error": "No matching tools. Try a group name."})}
+
+    registry.register(name=MORE_TOOLS, description=MORE_TOOLS_DESCRIPTION, parameters={
+        "type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]})(more_tools)
 
 
 def _register_composio(registry: ToolRegistry) -> None:

@@ -63,7 +63,12 @@ struct ShortcutsSettingsCard: View {
                     .modifier(Shake(amount: shakes))
                 } else {
                     row(action)
-                    if let clash = shortcuts.clashes[action] { ShortcutClashChip(action: action, clash: clash, vi: vi) { shortcuts.useSuggestion(for: action) } }
+                    if let clash = shortcuts.clashes[action] {
+                        // Talk to BroBuddy on a Mac that uses ctrl Space for keyboards: say what happens instead.
+                        let note = action == .talkSession && clash.kind == .system
+                            ? TalkSessionKey.fallbackNote(vi: vi, talkKey: shortcuts.binding(.pushToTalk).display) : nil
+                        ShortcutClashChip(action: action, clash: clash, vi: vi, note: note) { shortcuts.useSuggestion(for: action) }
+                    }
                 }
                 // The amber box draws its own edge; a line right under it would double it.
                 if shortcuts.notice?.action != action { Divider().overlay(Buddy.line) }
@@ -162,6 +167,7 @@ struct ShortcutClashChip: View {
     let action: ShortcutAction
     let clash: ShortcutClash.Clash
     let vi: Bool
+    var note: String? = nil
     var pick: () -> Void = {}
 
     static func message(_ clash: ShortcutClash.Clash, vi: Bool) -> String {
@@ -175,7 +181,7 @@ struct ShortcutClashChip: View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Buddy.sun)
                 .accessibilityHidden(true)
-            Text(Self.message(clash, vi: vi)).font(Buddy.text(12, .semibold)).foregroundStyle(Buddy.ink)
+            Text(note ?? Self.message(clash, vi: vi)).font(Buddy.text(12, .semibold)).foregroundStyle(Buddy.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 6)
             if let s = clash.suggestion, let label = ShortcutClash.letters[s.keyCode] {

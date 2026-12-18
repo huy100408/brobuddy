@@ -33,7 +33,7 @@ final class SafetyWave1Tests: XCTestCase {
         XCTAssertEqual(ShortcutAction.stopAll.defaultCombo.caps.map(\.help), ["⌃ Control", "⌥ Option", "Escape"])
         XCTAssertEqual(KeyCombo(keyCode: 1, modifiers: KeyCombo.command | KeyCombo.shift, key: "↩").caps.map(\.label), ["shift", "cmd", "↩"])
         XCTAssertEqual(ShortcutAction.stopAll.defaultCombo.spoken, "Control Option Escape")
-        XCTAssertEqual(Set(ShortcutAction.allCases.map(\.hotkeyID)).count, 4)
+        XCTAssertEqual(Set(ShortcutAction.allCases.map(\.hotkeyID)).count, 5)
         XCTAssertEqual(ShortcutAction.askAboutThis.defaultCombo.display, "ctrl opt A")
         // The defaults themselves pass validation and do not collide.
         let defaults = Dictionary(uniqueKeysWithValues: ShortcutAction.allCases.map { ($0, $0.defaultCombo) })

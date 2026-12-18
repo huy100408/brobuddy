@@ -75,7 +75,7 @@ struct KeyCombo: Codable, Hashable {
 }
 
 enum ShortcutAction: String, CaseIterable, Codable {
-    case pushToTalk, stopAll, toggleCompanion, askAboutThis
+    case pushToTalk, stopAll, toggleCompanion, askAboutThis, talkSession
 
     var hotkeyID: UInt32 { UInt32(Self.allCases.firstIndex(of: self)! + 1) }
 
@@ -85,6 +85,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
         case .stopAll: return KeyCombo(keyCode: UInt32(kVK_Escape), modifiers: KeyCombo.control | KeyCombo.option, key: "esc")
         case .toggleCompanion: return KeyCombo(keyCode: UInt32(kVK_ANSI_B), modifiers: KeyCombo.control | KeyCombo.option, key: "B")
         case .askAboutThis: return KeyCombo(keyCode: UInt32(kVK_ANSI_A), modifiers: KeyCombo.control | KeyCombo.option, key: "A")
+        case .talkSession: return TalkSessionKey.preferred // registers only when macOS doesn't use it
         }
     }
 
@@ -94,6 +95,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
         case .stopAll: return vi ? "Dừng tất cả" : "Stop everything"
         case .toggleCompanion: return vi ? "Ẩn/hiện BroBuddy" : "Show or hide BroBuddy"
         case .askAboutThis: return vi ? "Hỏi về thứ này" : "Ask about this"
+        case .talkSession: return vi ? "Nói với BroBuddy" : "Talk to BroBuddy"
         }
     }
 
@@ -106,6 +108,8 @@ enum ShortcutAction: String, CaseIterable, Codable {
                                          : "Tucks BroBuddy off your desktop, or calls BroBuddy back."
         case .askAboutThis: return vi ? "Chỉ chuột vào thứ gì đó rồi hỏi BroBuddy. Chỉ gửi một ảnh nhỏ quanh chỗ đó."
                                       : "Point at something and ask BroBuddy. Only a small picture around it is sent."
+        case .talkSession: return vi ? "Nhấn để nói, nhấn lần nữa để gửi. Nhấn khi BroBuddy đang làm là dừng."
+                                     : "Press to talk, press again to send. Press while BroBuddy works to stop it."
         }
     }
 
@@ -115,6 +119,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
         case .stopAll: return "hand.raised.fill"
         case .toggleCompanion: return "eye.slash.fill" // Settings draws BroBuddy's face instead
         case .askAboutThis: return "text.viewfinder"
+        case .talkSession: return "waveform.circle.fill"
         }
     }
 }
@@ -186,7 +191,8 @@ final class DesktopShortcuts: ObservableObject {
         if combo.modifiers & (KeyCombo.command | KeyCombo.control | KeyCombo.option) == 0 && !combo.isFunctionKey {
             return .needsModifier
         }
-        if reserved.contains(combo) { return .reserved }
+        // ctrl Space is reserved for everyone except Talk to BroBuddy, which only goes live when macOS doesn't use it.
+        if reserved.contains(combo) && !(action == .talkSession && combo == TalkSessionKey.preferred) { return .reserved }
         if let other = ShortcutAction.allCases.first(where: { $0 != action && bindings[$0] == combo }) { return .conflict(other) }
         return nil
     }
@@ -197,6 +203,8 @@ final class DesktopShortcuts: ObservableObject {
     @Published var notice: Notice?
     /// Combinations macOS or an installed app also uses: a warning, never a refusal (the hotkey may still work).
     @Published private(set) var clashes: [ShortcutAction: ShortcutClash.Clash] = [:]
+    /// True once the clash check has run: ctrl Space must not register before macOS was asked.
+    @Published private(set) var clashesChecked = false
     /// Swapped in tests; the default reads the system's symbolic hotkeys and the installed apps.
     var clashCheck: ([ShortcutClash.Binding]) -> [ShortcutClash.Clash] = { ShortcutClash.check($0) }
     /// Bumps on every refused combo, even a repeat of the same one, so the row can shake again.
@@ -239,12 +247,17 @@ final class DesktopShortcuts: ObservableObject {
         let found = await Task.detached { check(bindings) }.value
         clashes = Dictionary(uniqueKeysWithValues: found.compactMap { c in
             ShortcutAction(rawValue: c.bindingID).map { ($0, c) } })
+        clashesChecked = true
     }
 
     /// Snapshots and tests: show clashes without reading the real system.
     func preset(clashes found: [ShortcutClash.Clash]) {
         clashes = Dictionary(uniqueKeysWithValues: found.compactMap { c in ShortcutAction(rawValue: c.bindingID).map { ($0, c) } })
+        clashesChecked = true
     }
+
+    /// Talk to BroBuddy is live only after the clash check found no macOS use of its keys.
+    var talkSessionUsable: Bool { clashesChecked && TalkSessionKey.usable(Array(clashes.values)) }
 
     /// "Pick another": moves the action to the clash's suggested free combination.
     @discardableResult

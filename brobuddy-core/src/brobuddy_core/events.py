@@ -271,6 +271,17 @@ class ActionPreviewEvent(BaseEvent):
     target: Optional[Dict[str, Any]] = None
     hold_ms: int = 0
     app: str = ""
+    loud: bool = False  # Full Control, can't be undone: coral card
+
+
+@dataclass
+class SelfAsideEvent(BaseEvent):
+    """Wave 5: BroBuddy's windows step aside (transparent + click-through for ``ttl_ms``) or come back;
+    ``focus_behind`` hands keyboard focus to the app behind BroBuddy."""
+    event_type: str = "self_aside"
+    hidden: bool = False
+    focus_behind: bool = False
+    ttl_ms: int = 0
 
 
 @dataclass

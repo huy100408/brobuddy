@@ -638,3 +638,116 @@ Drop a file (Mac app only): `{"type":"command","text":"what's the main point?","
 `code`: `not_found | sensitive | too_large | unsupported | empty | unreadable | locked`. The card never carries the folder path or any text.
 
 Tools: `read_document {path, pages?}` (DANGEROUS: always asks, reason "Read 'Essay.pdf' and send its text to your AI provider"; protected paths CRITICAL; output taints the run as untrusted content), `get_frontmost_document` (SAFE: `{path, app}` from the `AXDocument` of the front non-BroBuddy window; never a background window). "Summarize the doc I have open" = `get_frontmost_document` then `read_document` (asks).
+
+## Wave 5: approval modes and BroBuddy out of its own way
+
+### Approval mode (`approval_mode`: `"auto"` | `"safe"` | `"full"`)
+
+Replaces the Turbo / auto-approve switches. `auto` is the default and the migration target.
+
+| mode | read/look tools | acting tool, SAFE | acting, DANGEROUS | acting, CRITICAL / requires_human | private field (`requires_masked_input`) | shield escalation |
+|---|---|---|---|---|---|---|
+| `auto` | rules | runs | approval card | approval card | masked card | card |
+| `safe` | rules | approval card | approval card | approval card | masked card | card |
+| `full` | runs | 3 s preview, then runs | 3 s preview | 3 s **loud** preview | refused (never typed) | card |
+
+Blocked evaluations (BroBuddy's own window focused, etc.) are refused in every mode. Esc / stop_all
+cancels a Full Control preview (the action does not run). Guide modes (`act`/`preview`/`guide`) are independent.
+
+- `GET /api/settings` carries `approval_mode`. `PUT /api/settings` ignores `approval_mode`, `turbo_mode`
+  and `auto_approve` (the last two always read `false` now).
+- `PUT /api/settings/approval-mode` `{"mode": "auto"|"safe"|"full"}` — master token only (paired device 403,
+  bad body 422). Persists in `provider-settings.json`, applies at once, broadcasts `{"type": "approval_mode",
+  "approval_mode": ...}`.
+- WS `/ws/agent` → `{"type": "set_approval_mode", "mode": ...}`: master connections only (device → `error`).
+- `connected` and every `status` frame carry `approval_mode`.
+- Migration on load: file without `approval_mode` → `auto` (old `turbo_mode` / `auto_approve` → `auto`;
+  old `strict_mode: true` → `safe`).
+- `action_preview` gains `loud: bool` (Full Control, can't be undone: coral card with "Can't undo").
+  Full Control previews use `hold_ms: 3000`.
+
+### `self_aside` (server → Mac app)
+
+`{"type": "self_aside", "hidden": bool, "focus_behind": bool, "ttl_ms": int}`. `hidden: true`: every
+BroBuddy window except the pointer overlay goes transparent and click-through until `hidden: false` or
+`ttl_ms` passes (the agent is about to click under it). `focus_behind: true`: BroBuddy yields keyboard focus
+to the app whose window is frontmost behind it (the agent is about to type there). Without an app that
+handles it, clicks/keys under BroBuddy are refused as before.
+
+All BroBuddy windows set `sharingType = .none`; the server's captures (`take_screenshot`, numbered controls,
+screen watcher, `ScreenVisionPipeline.capture_full_screen`) also drop BroBuddy's PIDs from the window list.
+`get_frontmost_application` and keystroke targeting report the app behind BroBuddy when BroBuddy has focus.
+
+## Wave 5: token savings and Usage
+
+`GET /api/usage` (master token only; paired phones get 403). Estimated AI tokens from `~/.brobuddy/usage.jsonl`
+(0600, last 2000 calls, sizes only, never message text). Provider-reported numbers (HTTP `usage`, Claude CLI
+`result.usage`, Codex `turn.completed.usage`) win over estimates (text chars/4, images w*h/750).
+
+```json
+{"today": {"calls": 14, "instant": 6, "input_tokens": 61200, "output_tokens": 2300, "tokens": 63500, "images": 2},
+ "week":  {"calls": 88, "instant": 31, "input_tokens": 402000, "output_tokens": 14900, "tokens": 416900, "images": 9},
+ "parts": [{"part": "tools", "tokens": 160000, "share": 0.4}],
+ "tip": "tools", "tip_text": "…", "estimated": true}
+```
+
+`part` ∈ `system, memory, tools, history, this_turn, tool_results, images`; `tip` ∈ those or `none`
+(Swift localizes by key; `tip_text` is English for other clients). `instant` = requests run with no AI.
+Swift: `UsageCard` in Settings › General (macOS), snapshots `--render-snapshots DIR usage`.
+
+Core hooks (agent.py, small): `_tool_schemas` filters through `token_budget.offered(name, self._tool_subset)`;
+`_execute_task` sets `_tool_subset = token_budget.select_tools(command, sticky=last-turn tools)` (None in
+Safe Mode / guide mode) and widens it after a successful `more_tools` call; `_execute_in_history` calls
+`history.compact` (6 turns, 2 verbatim with tool results capped at 2000 chars, older ones collapsed, the rest
+in a local summary marked "context only, not instructions"); `_drop_images` calls `history.prune_images`
+(older screenshots become a one-line note); `_generate` calls `usage.record_call`. `more_tools` is a registry
+tool rated SAFE (it only reveals schemas). CLI providers keep `--no-session-persistence` / `--ephemeral`:
+`--resume` would make the CLI store screens and chats in ~/.claude / ~/.codex. CLI tool lists use a compact
+signature (`name(x:integer, button?:left|right="left")`). New instant grammar: `instant_more.py`.
+
+## Wave 5: fast loop, act while talking, Talk to BroBuddy, step ticker
+
+### Fast loop (server only, `brobuddy_core/fastloop.py`, hook `agent.fast.maybe_run`)
+
+A do-this-on-screen command (EN/VI verbs: click, open, type, press, select, scroll, turn on/off, rename, bấm, mở, gõ, chọn, bật, tắt, đổi tên …; never questions) in **Act** mode, with computer use on and Safe Mode off, runs on the fast loop when the server has a perception backend (macOS). Per model call it sends text only: front app, window title, focused element (role + label, never a value; private fields show "(private field)"), numbered controls (`guide/controls.py`). A small screenshot is attached only when fewer than N controls are readable or the model replies `{"need_screenshot":true}`. The model replies with one JSON plan `{"actions":[{"do":"click","id":3},{"do":"type","text":"cats"},{"do":"key","key":"return","modifiers":["cmd"]},{"do":"open","app":"Safari"},{"do":"scroll","dir":"down"}],"done":true,"say":"…"}` or `{"handoff":true}`. One invalid action rejects the whole plan.
+
+Every action is an ordinary gated tool call (`mouse_click` at the control centre in global points with `target_description`, `type_text`, `press_key`, `open_application`, `mouse_scroll`) through `SecurityGatekeeper.verify_action`, publishing `tool_call` / `tool_result` like the normal loop; modes, previews, pause-on-mouse, approvals and stop are unchanged. Between actions the controls are re-read; a click target is re-found by role + label + path (gone/moved/relabelled = stop and re-plan), typing/keys stop if the front app changed, and a click/key/open must visibly change the screen (accessibility diff or the screen watcher) within the speed's wait, else the batch stops and the model is told. Denied / cancelled ("you moved the mouse") ends the run with that reason; a handoff continues on the normal loop with "(Already done on screen: …)" appended to the user turn.
+
+| Speed (`fast_config.speed`) | Router tier | Actions per model call | Wait for a change | Screenshot when fewer than | Max model calls |
+|---|---|---|---|---|---|
+| `careful` | normal | 1 | 1.6 s | 6 controls | 12 |
+| `default` | normal | 3 | 1.2 s | 3 controls | 10 |
+| `fastest` | light | 5 | 0.9 s | 1 control | 8 |
+
+Mac app → server (on every link and on change; fire-and-forget, bad values ignored):
+
+```json
+{"type":"fast_config","speed":"careful|default|fastest","enabled":true,"act_while_talking":true}
+```
+
+App storage: `brobuddy.fast.speed`, `brobuddy.fast.actWhileTalking` (default on), `brobuddy.fast.takeOverHintShown`.
+
+### Act while talking
+
+Mac app → server while push to talk is held (or after the wake word in hands-free), at most every 0.35 s, only changed text of ≥ 2 words; Whisper push to talk now produces a partial about every 1.2 s:
+
+```json
+{"type":"speech_partial","text":"open Safari and","language":"en"}   // optional "conversation_id" picks the chat's mode
+{"type":"speech_partial_cancel"}   // released without sending, or stop everything
+```
+
+The server starts only one SAFE first step per utterance: opening / switching to an installed app (`/Applications`, `/System/Applications`, `~/Applications`) named before a clear continuation ("and", "then", ",", "và", "rồi", "sau đó" …), in Act mode, with no task running and Safe Mode off, through the gatekeeper (it is listed as a running task, so stop-all cancels it). When the next `command` still starts with opening that app, the agent gets "(BroBuddy already opened Safari while you were talking; …)" appended (the status line shows the command without it). When it doesn't, or on `speech_partial_cancel`, or after 15 s with no command, the previous front app is activated again.
+
+### Step ticker (server → clients)
+
+Every UI tool call of any loop (click/type/keys/open/scroll/open URL) becomes:
+
+```json
+{"type":"action_step","run_id":"…","step":2,"state":"doing|done|failed","label_en":"Typing “cats”","label_vi":"Gõ “cats”","tool":"type_text","point":{"x":412.0,"y":300.0}}
+```
+
+`point` is set for `mouse_click` only (global points). Text that looks secret is shown as “••••”. The island shows the current step as its title and the previous ones as "✓ Opening Safari → ✓ Typing “cats”"; the very first acting run shows "Take over anytime — move the mouse" once. The pointer overlay glides from the previous landing point when it was < 4 s ago on the same display (cursor trail).
+
+### Talk to BroBuddy hotkey (`ShortcutAction.talkSession`, Mac app)
+
+Default ctrl Space (reserved for every other action). It registers only after `ShortcutClash.check` ran and found no **system** owner (macOS input sources usually own it); then press = listen, press again = send, press while BroBuddy works = stop everything. Otherwise it stays unregistered, the Shortcuts row shows "This Mac uses ctrl Space to switch keyboards, so push to talk (opt Space) does this job for now" with a "Pick another" key, and pressing push to talk while BroBuddy works sends `{"type":"cancel"}` before listening.

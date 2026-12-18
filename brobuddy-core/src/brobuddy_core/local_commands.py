@@ -198,12 +198,18 @@ def plan_local(command: str, *, extended: bool = True) -> list[LocalAction] | No
     single = _one(text, extended)
     if single:
         return [single]
+    from brobuddy_core.instant_more import parse_more
+    more = parse_more(text)
+    if more:
+        return more
     if any(c in text for c in ('"', '“', '”')):
         return None
     parts = re.split(r"[, ]*\s+(?:and then|then|and)\s+|\s*;\s*", text, flags=re.I)
     if not 1 < len(parts) <= 6:
         return None
-    planned = [parse_instant(part) or ([one] if (one := _one(part, extended)) else None) for part in parts]
+    from brobuddy_core.instant_more import parse_more
+    planned = [parse_instant(part) or ([one] if (one := _one(part, extended)) else None) or parse_more(part)
+               for part in parts]
     if not all(planned):
         return None
     actions = [a for group in planned for a in group]

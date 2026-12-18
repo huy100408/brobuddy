@@ -62,9 +62,9 @@ struct MenuBarView: View {
             hint
 
             Button { bridge.toggleTalk() } label: {
-                Label(bridge.isTalking ? (vi ? "Dừng và gửi" : "Stop and send")
-                      : !bridge.isAttached ? (vi ? "Đang chuẩn bị…" : "Getting ready…") : (vi ? "Nói chuyện" : "Talk"),
-                      systemImage: bridge.isTalking ? "paperplane.fill" : bridge.isAttached ? "mic.fill" : "hourglass")
+                // Not ready yet: the status line above already says so; the button just stays dim.
+                Label(bridge.isTalking ? (vi ? "Dừng và gửi" : "Stop and send") : (vi ? "Nói chuyện" : "Talk"),
+                      systemImage: bridge.isTalking ? "paperplane.fill" : "mic.fill")
                     .font(Buddy.text(13.5, .bold)).foregroundStyle(bridge.isAttached ? Color.white : Buddy.accentInk)
                     .frame(maxWidth: .infinity).frame(height: 38)
                     // Not ready yet: a calm outlined pill with readable words, not white on washed-out blue.
@@ -76,7 +76,16 @@ struct MenuBarView: View {
             .buttonStyle(BuddyPressStyle())
             .disabled(!bridge.isAttached)
 
-            GuideModeRow(vi: vi, stacked: true)
+            // Two separate settings: captions + a divider so they never read as one stacked control.
+            VStack(alignment: .leading, spacing: 6) {
+                ModeCaption.help(vi: vi)
+                GuideModeRow(vi: vi, stacked: true)
+            }
+            Rectangle().fill(Buddy.line).frame(height: 1)
+            VStack(alignment: .leading, spacing: 6) {
+                ModeCaption.ask(vi: vi)
+                ApprovalModeRow(vi: vi)
+            }
 
             VStack(spacing: 2) {
                 MenuRow(title: vi ? "Mở BroBuddy" : "Open BroBuddy", icon: "macwindow") {

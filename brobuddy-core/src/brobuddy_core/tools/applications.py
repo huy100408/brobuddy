@@ -71,6 +71,12 @@ async def get_frontmost_application() -> Dict[str, str]:
     end tell
     """
     name = await _run_applescript(script)
+    if name in ("BroBuddy", "BroBuddyApp", "BROBUDDY"):
+        # The user is talking to BroBuddy; "this app" is the one behind it.
+        from brobuddy_core.security.frontmost import app_behind_brobuddy
+        behind = await asyncio.to_thread(app_behind_brobuddy)
+        if behind and behind[2]:
+            name = behind[2]
     return {"name": name}
 
 

@@ -213,7 +213,11 @@ async def _keystroke_guard(executes: bool, frontmost_at_approval: Optional[str])
 
     bundle = await asyncio.to_thread(frontmost_bundle_id)
     if is_own_app(bundle):
-        return {"ok": False, "status": "error", "error": "BroBuddy's own window has keyboard focus; keystrokes refused."}
+        # Clicking BroBuddy's approval card or chat can take focus: hand it back to the app behind.
+        from brobuddy_core import self_aside
+        bundle = await self_aside.focus_behind() or bundle
+    if is_own_app(bundle):
+        return {"ok": False, "status": "error", "error": "BroBuddy could not hand keyboard focus to the app behind it, so no keys were sent (it never types into itself). Ask the user to click the app they mean, then try again."}
     if is_terminal_like(bundle):
         if frontmost_at_approval is None and executes:
             return {"ok": False, "status": "error",

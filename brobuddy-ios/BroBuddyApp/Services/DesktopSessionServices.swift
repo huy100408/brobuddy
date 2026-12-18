@@ -17,6 +17,7 @@ final class DesktopSessionServices: ObservableObject {
         guard !OnboardingState.needsSetup() else { return }
         companion.start()
         _ = guide // wave 2 surfaces listen from the first frame
+        FastSession.shared.attach(agentClient) // wave 5 speed setting, ticker, act while talking
         let agent = agentClient
         DesktopVoiceBridge.shared.attach(agent: agent, speech: speechRecognizer, audio: audioPlayer,
                                          send: { [weak agent] in agent?.sendCommand($0) })

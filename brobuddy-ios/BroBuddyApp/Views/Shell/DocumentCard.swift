@@ -184,6 +184,7 @@ enum DocumentLibrary {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 820),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.sharingType = .none // never in BroBuddy's own screenshots
         window.title = "\(name) · p. \(page)"
         window.contentView = view
         window.center()
